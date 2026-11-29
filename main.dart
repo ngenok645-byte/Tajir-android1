@@ -4220,7 +4220,7 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
        if(widget.adminPreview)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
          const ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.admin_panel_settings,color:brandGreen),title:Text('TAJIR director controls'),subtitle:Text('Edit this service-provider account’s linked records without signing in as the account holder.')),
          SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>DirectorAccountRecordsPage(profileId:widget.profileIdOverride!,roleCode:widget.roleCode,roleName:widget.roleName))),icon:const Icon(Icons.edit_note),label:const Text('Edit dashboard records'))),
-       ])))
+       ]))),
        Text('${widget.roleName} workspace', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         Text(widget.adminPreview ? 'Records linked to the selected account.' : 'Your records are limited by your signed-in account permissions.'),
         if (loading) const LinearProgressIndicator(),
@@ -4630,7 +4630,7 @@ class _WorkerWorkspacePageState extends State<WorkerWorkspacePage> {
         if(widget.adminPreview)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.admin_panel_settings,color:brandGreen),title:Text('TAJIR director controls'),subtitle:Text('Edit this worker’s linked tasks, attendance and reports. Worker-only attendance actions remain protected.')),
           SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>DirectorAccountRecordsPage(profileId:widget.profileIdOverride!,roleCode:'worker',roleName:'Worker'))),icon:const Icon(Icons.edit_note),label:const Text('Edit worker dashboard records'))),
-        ])))
+        ]))),
         const Text('Work and attendance', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         Text(widget.adminPreview ? 'Records linked to the selected worker account.' : 'Only tasks and attendance linked to your signed-in account are shown.'),
         if (loading) const LinearProgressIndicator(),
