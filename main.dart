@@ -5267,7 +5267,15 @@ class _DirectorMasterOversightPageState extends State<DirectorMasterOversightPag
               ),
             ]) else const Text('No registered phone number',style:TextStyle(fontSize:12,color:Colors.black54)),
           ]),
-          trailing:const Icon(Icons.visibility_outlined),
+          trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+            if(assigned.contains('buyer')||assigned.contains('seller'))
+              TextButton.icon(
+                onPressed:()=>editAccount(a),
+                icon:const Icon(Icons.tune,size:18),
+                label:const Text('Access'),
+              ),
+            const Icon(Icons.visibility_outlined),
+          ]),
           onTap:()=>inspectAccount(a),
         ));
       }),
