@@ -35,6 +35,8 @@ Deno.serve(async (req: Request) => {
     const fullName = typeof body.full_name === "string" ? body.full_name.trim().replace(/\s+/g, " ") : "";
     const phone = typeof body.phone === "string" ? normalizePhone(body.phone) : "";
     const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+    const nationalId = typeof body.national_id === "string" ? body.national_id.replace(/[^0-9]/g, "") : "";
+    const nationalIdFullName = typeof body.national_id_full_name === "string" ? body.national_id_full_name.trim().replace(/\s+/g, " ") : "";
     const businessName = typeof body.business_name === "string" ? body.business_name.trim() : "";
     const location = typeof body.location === "string" ? body.location.trim() : "";
     const services = Array.isArray(body.services)
@@ -44,6 +46,8 @@ Deno.serve(async (req: Request) => {
 
     if (!allowedRoles.has(roleCode)) return json({ error: "Choose a supported service-provider account." }, 400);
     if (fullName.length < 2 || fullName.length > 120) return json({ error: "Enter your full name." }, 400);
+    if (!/^[0-9]{7,8}$/.test(nationalId)) return json({ error: "Enter a valid Kenyan National ID number (7 or 8 digits)." }, 400);
+    if (nationalIdFullName.length < 2 || nationalIdFullName.length > 120) return json({ error: "Enter the full name exactly as printed on your National ID." }, 400);
     if (!phone) return json({ error: "Enter a valid Kenyan phone number." }, 400);
     if (!/^\d{4}$/.test(pin)) return json({ error: "PIN must contain exactly four digits." }, 400);
     if (roleCode !== "driver" && roleCode !== "worker" && (businessName.length < 2 || businessName.length > 120)) {
@@ -96,6 +100,13 @@ Deno.serve(async (req: Request) => {
       updated_at: new Date().toISOString(),
     }).eq("id", createdUserId);
     if (profileError) throw profileError;
+
+    const { error: identityError } = await db.rpc("register_tajir_provider_identity", {
+      p_user_id: createdUserId,
+      p_national_id: nationalId,
+      p_national_id_full_name: nationalIdFullName,
+    });
+    if (identityError) throw identityError;
 
     const { data: role, error: roleError } = await db.from("app_roles")
       .select("id").eq("code", roleCode).single();
