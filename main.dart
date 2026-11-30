@@ -1557,7 +1557,9 @@ class AuthChoicePage extends StatelessWidget {
                           roleColor: brandGreen,
                           subtitle: 'Secure sign-in for authorised TAJIR administrators only.',
                           onLogin: () => _openLogin(context),
-                          onJoin: () => _explainApproval(context, 'TAJIR'),
+                          onJoin: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const LoginPage(startInDirectorSetup: true)),
+                          ),
                         ),
                       ),
                     ];
@@ -1594,7 +1596,8 @@ class AuthChoicePage extends StatelessWidget {
 }
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final bool startInDirectorSetup;
+  const LoginPage({super.key, this.startInDirectorSetup = false});
   @override State<LoginPage> createState() => _LoginPageState();
 }
 
@@ -1607,6 +1610,12 @@ class _LoginPageState extends State<LoginPage> {
   final confirmPin = TextEditingController();
   bool busy = false, setupDirector = false;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    setupDirector = widget.startInDirectorSetup;
+  }
 
   @override
   void dispose() {
