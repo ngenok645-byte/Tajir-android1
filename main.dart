@@ -1054,8 +1054,6 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   Timer? _idleTimer;
   DateTime _lastActivity = DateTime.now();
   StreamSubscription<AuthState>? _authSubscription;
-  bool _signOutInProgress = false;
-
   @override void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
@@ -1095,35 +1093,20 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     await Supabase.instance.client.auth.signOut();
   }
 
-  Future<void> _signOutForAppExit() async {
-    if (_signOutInProgress || !tajirBackendConfigured ||
-        Supabase.instance.client.auth.currentSession == null) return;
-    _signOutInProgress = true;
-    _idleTimer?.cancel();
-    try {
-      await Supabase.instance.client.auth.signOut();
-    } catch (_) {
-      // Do not expose lifecycle cleanup errors; AuthGate will still enforce
-      // the server session state when the app is opened again.
-    } finally {
-      _signOutInProgress = false;
-    }
-  }
-
   @override void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Leaving TAJIR for another app, the home screen, or the app switcher
-    // ends the local session. A fresh sign-in is required on the next launch.
+    // App switching, the home screen, and screen locking are not sign-out
+    // actions. Pause the idle timer while TAJIR is not visible so background
+    // time cannot expire a user's session. Explicit sign-out and server-side
+    // session revocation still clear the session; the foreground idle timeout
+    // is restarted when the user returns.
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      _signOutForAppExit();
+      _idleTimer?.cancel();
     } else if (state == AppLifecycleState.resumed) {
       if (tajirBackendConfigured && Supabase.instance.client.auth.currentSession != null) {
-        if (DateTime.now().difference(_lastActivity) >= _idleLimit) {
-          _expireSession();
-        } else {
-          _armTimer();
-        }
+        _lastActivity = DateTime.now();
+        _armTimer();
       }
     }
   }
