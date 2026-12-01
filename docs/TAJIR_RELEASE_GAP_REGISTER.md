@@ -42,3 +42,12 @@ This register supplements `TAJIR_PRODUCTION_REGRESSION_CHECKLIST.md`. A source-c
 | Area | Change made | Status | Required closure evidence |
 |---|---|---|---|
 | Session lifecycle | Updated `TajirSessionGuard` so hidden/paused/detached lifecycle states pause the foreground idle timer instead of signing out. Returning to the app restarts the 15-minute foreground idle timer. Explicit sign-out and server-side revocation remain effective. Added a static regression invariant. | Implemented in `fix/session-background-persistence`; pending merge and device validation | On Android, sign in; switch to another app and return; lock/unlock; leave in background longer than 15 minutes; confirm session remains. Then leave TAJIR in foreground idle for 15 minutes and confirm timeout signs out. |
+
+
+## Follow-up implementation (2026-12-01, account and order cleanup)
+
+| Area | Change made | Status | Required closure evidence |
+|---|---|---|---|
+| Mistaken order deletion | Added a Director-only RPC migration and app action for unpaid/unfulfilled draft, pending, cancelled or declined orders. It refuses orders with linked customer payments, sales, deliveries or refunds, removes only orphaned sales-order item rows, and writes an audit log before deletion. | Source implemented; migration not yet deployed; CI pending | Apply migration through reviewed production deployment; test each order source with and without linked records; verify audit log and that paid/completed orders remain undeletable. |
+| Account deletion | Customer account management currently supports archive/disable and restore while retaining financial history. Permanent anonymization/deletion from the deleted-account list is not yet implemented. | Partial | Confirm whether director deletion should cover customer accounts only or all eight role account types; implement safe tombstone/anonymization and auth removal with audit trail. |
+| Approved TAJIR logo | No approved logo image asset is present in the repository. | Blocked on asset | Reattach the approved green-and-gold TAJIR logo image so it can be added as the actual launcher icon and verified in the generated APK. |
