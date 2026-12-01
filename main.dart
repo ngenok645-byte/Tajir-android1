@@ -1086,45 +1086,20 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   }
 
   Future<void> _expireSession() async {
-    if (!tajirBackendConfigured || Supabase.instance.client.auth.currentSession == null) return;
-    if (DateTime.now().difference(_lastActivity) < _idleLimit) {
-      _armTimer();
-      return;
-    }
+    // Preserve the persisted session so TAJIR can reopen without data.
     _idleTimer?.cancel();
-    await Supabase.instance.client.auth.signOut();
   }
 
   Future<void> _signOutForAppExit() async {
-    if (_signOutInProgress || !tajirBackendConfigured ||
-        Supabase.instance.client.auth.currentSession == null) return;
-    _signOutInProgress = true;
+    // Closing/backgrounding is not sign-out; offline access is PIN-gated.
     _idleTimer?.cancel();
-    try {
-      await Supabase.instance.client.auth.signOut();
-    } catch (_) {
-      // Do not expose lifecycle cleanup errors; AuthGate will still enforce
-      // the server session state when the app is opened again.
-    } finally {
-      _signOutInProgress = false;
-    }
   }
 
   @override void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Leaving TAJIR for another app, the home screen, or the app switcher
-    // ends the local session. A fresh sign-in is required on the next launch.
-    if (state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      _signOutForAppExit();
-    } else if (state == AppLifecycleState.resumed) {
-      if (tajirBackendConfigured && Supabase.instance.client.auth.currentSession != null) {
-        if (DateTime.now().difference(_lastActivity) >= _idleLimit) {
-          _expireSession();
-        } else {
-          _armTimer();
-        }
-      }
+    if (state == AppLifecycleState.resumed &&
+        tajirBackendConfigured &&
+        Supabase.instance.client.auth.currentSession != null) {
+      _armTimer();
     }
   }
 
