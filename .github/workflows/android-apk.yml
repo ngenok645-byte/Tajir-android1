@@ -64,6 +64,9 @@ jobs:
           test -f TAJIR_flutter_app/lib/main.dart
           cp main.dart TAJIR_flutter_app/lib/main.dart
 
+      - name: Check critical TAJIR release source invariants
+        run: python scripts/check_tajir_release_invariants.py
+
       - name: Prepare Flutter Android project
         working-directory: TAJIR_flutter_app
         run: |
