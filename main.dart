@@ -1091,18 +1091,13 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     // Preserve the persisted session so TAJIR can reopen without data.
     _idleTimer?.cancel();
   }
-
   Future<void> _signOutForAppExit() async {
     // Closing/backgrounding is not sign-out; offline access is PIN-gated.
     _idleTimer?.cancel();
   }
-
   @override void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        tajirBackendConfigured &&
-        Supabase.instance.client.auth.currentSession != null) {
-      _armTimer();
-    }
+    if (state == AppLifecycleState.resumed && tajirBackendConfigured &&
+        Supabase.instance.client.auth.currentSession != null) _armTimer();
   }
 
   @override Widget build(BuildContext context) => Listener(
@@ -1120,6 +1115,82 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   }
 }
 
+
+class TajirOfflineAwareRouter extends StatefulWidget {
+  const TajirOfflineAwareRouter({super.key});
+  @override State<TajirOfflineAwareRouter> createState() => _TajirOfflineAwareRouterState();
+}
+class _TajirOfflineAwareRouterState extends State<TajirOfflineAwareRouter> {
+  bool? offline;
+  StreamSubscription<List<ConnectivityResult>>? subscription;
+  @override void initState() {
+    super.initState();
+    _check();
+    subscription = Connectivity().onConnectivityChanged.listen((states) {
+      if (mounted) setState(() => offline = !states.any((v) => v != ConnectivityResult.none));
+    });
+  }
+  Future<void> _check() async {
+    try {
+      final states = await Connectivity().checkConnectivity();
+      if (mounted) setState(() => offline = !states.any((v) => v != ConnectivityResult.none));
+    } catch (_) { if (mounted) setState(() => offline = true); }
+  }
+  @override void dispose() { subscription?.cancel(); super.dispose(); }
+  @override Widget build(BuildContext context) {
+    if (offline == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return offline! ? const TajirOfflinePinLoginPage() : const AccountRouter();
+  }
+}
+class TajirOfflinePinLoginPage extends StatefulWidget {
+  const TajirOfflinePinLoginPage({super.key});
+  @override State<TajirOfflinePinLoginPage> createState() => _TajirOfflinePinLoginPageState();
+}
+class _TajirOfflinePinLoginPageState extends State<TajirOfflinePinLoginPage> {
+  final phone = TextEditingController();
+  final pin = TextEditingController();
+  bool busy = false;
+  String? error;
+  @override void dispose() { phone.dispose(); pin.dispose(); super.dispose(); }
+  Future<void> submit() async {
+    if (busy) return;
+    setState(() { busy = true; error = null; });
+    try {
+      if (!RegExp(r'^\d{4}$').hasMatch(pin.text.trim())) throw const FormatException('Enter your four-digit PIN.');
+      final valid = await verifyTajirOfflineCredential(phone.text.trim(), pin.text.trim());
+      if (!valid) throw const FormatException('Offline sign-in failed. Check your phone number and PIN. First sign-in on this device requires internet.');
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const AccountRouter()));
+    } catch (e) {
+      if (mounted) setState(() => error = friendlyError(e).replaceFirst('FormatException: ', ''));
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+  @override Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Card(
+        child: Padding(padding: const EdgeInsets.all(22), child: Column(
+          mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Icon(Icons.wifi_off_rounded, size: 48, color: brandGreen),
+            const SizedBox(height: 12),
+            const Text('TAJIR Offline Sign in', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('No internet connection. Enter the phone number and four-digit PIN previously verified on this device.', textAlign: TextAlign.center),
+            const SizedBox(height: 18),
+            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Registered phone number', border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            TextField(controller: pin, keyboardType: TextInputType.number, obscureText: true, maxLength: 4, decoration: const InputDecoration(labelText: 'Four-digit PIN', border: OutlineInputBorder(), counterText: '')),
+            if (error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(error!, style: const TextStyle(color: Colors.red))),
+            FilledButton(onPressed: busy ? null : submit, child: Text(busy ? 'Checking…' : 'Sign in offline')),
+            const SizedBox(height: 8),
+            const Text('New accounts, PIN resets and online transactions need internet. Saved records remain available offline.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
+          ],
+        )),
+      )),
+    ))),
+  );
+}
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
@@ -1138,7 +1209,7 @@ class AuthGate extends StatelessWidget {
         if (Supabase.instance.client.auth.currentSession == null) {
           return const AuthChoicePage();
         }
-        return const AccountRouter();
+        return const TajirOfflineAwareRouter();
       },
     );
   }
