@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
     const customerType = b.customer_type === "seller" ? "seller" : b.customer_type === "buyer" || b.customer_type == null ? "buyer" : "";
     const fullName = typeof b.full_name === "string" ? b.full_name.trim().replace(/\s+/g, " ") : "";
     const nationalId = typeof b.national_id === "string" ? b.national_id.replace(/[^0-9]/g, "") : "";
-    const nationalIdFullName = typeof b.national_id_full_name === "string" ? b.national_id_full_name.trim().replace(/\\s+/g, " ") : "";
+    const nationalIdFullName = typeof b.national_id_full_name === "string" ? b.national_id_full_name.trim().replace(/\s+/g, " ") : "";
     if (!customerType || typeof b.phone !== "string" || !/^\d{4}$/.test(pin) ||
         fullName.length < 2 || fullName.length > 120 ||
         nationalIdFullName.length < 2 || nationalIdFullName.length > 120 ||

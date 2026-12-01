@@ -947,10 +947,81 @@ class SetupRequiredApp extends StatelessWidget {
 }
 
 final appTheme = ThemeData(
-  colorScheme: ColorScheme.fromSeed(seedColor: brandGreen, primary: brandGreen, secondary: brandGold),
-  scaffoldBackgroundColor: const Color(0xFFF6F8F5),
-  appBarTheme: const AppBarTheme(backgroundColor: brandGreen, foregroundColor: Colors.white),
   useMaterial3: true,
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: brandGreen,
+    primary: brandGreen,
+    secondary: brandGold,
+    surface: const Color(0xFFFFFEFB),
+  ),
+  scaffoldBackgroundColor: const Color(0xFFF5F8F4),
+  visualDensity: VisualDensity.standard,
+  appBarTheme: const AppBarTheme(
+    backgroundColor: brandGreen,
+    foregroundColor: Colors.white,
+    centerTitle: false,
+    elevation: 0,
+    titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white),
+    iconTheme: IconThemeData(color: Colors.white),
+  ),
+  cardTheme: CardThemeData(
+    color: const Color(0xFFFFFEFB),
+    elevation: 1.5,
+    shadowColor: brandGreen.withOpacity(.09),
+    margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+  ),
+  inputDecorationTheme: InputDecorationTheme(
+    filled: true,
+    fillColor: const Color(0xFFF7F9F6),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFDCE5DC))),
+    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFDCE5DC))),
+    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: brandGreen, width: 1.8)),
+    errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFB3261E))),
+    labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+  ),
+  filledButtonTheme: FilledButtonThemeData(
+    style: FilledButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+    ),
+  ),
+  elevatedButtonTheme: ElevatedButtonThemeData(
+    style: ElevatedButton.styleFrom(
+      minimumSize: const Size(48, 46),
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      textStyle: const TextStyle(fontWeight: FontWeight.w700),
+    ),
+  ),
+  outlinedButtonTheme: OutlinedButtonThemeData(
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(44, 44),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+      side: const BorderSide(color: Color(0xFFCAD8CB)),
+      textStyle: const TextStyle(fontWeight: FontWeight.w700),
+    ),
+  ),
+  chipTheme: ChipThemeData(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    side: BorderSide.none,
+    labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+  ),
+  navigationBarTheme: NavigationBarThemeData(
+    height: 68,
+    backgroundColor: const Color(0xFFFFFEFB),
+    indicatorColor: const Color(0xFFDDEFE0),
+    labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+      fontSize: 11,
+      fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
+    )),
+  ),
+  snackBarTheme: SnackBarThemeData(
+    behavior: SnackBarBehavior.floating,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+  ),
 );
 
 class TajirApp extends StatefulWidget {
@@ -1108,6 +1179,8 @@ class ProviderRegistrationPage extends StatefulWidget {
 
 class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
   final name = TextEditingController();
+  final nationalId = TextEditingController();
+  final nationalIdFullName = TextEditingController();
   final phone = TextEditingController();
   final business = TextEditingController();
   final location = TextEditingController();
@@ -1117,12 +1190,12 @@ class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
   bool busy = false;
   String? error;
 
-  bool get needsBusiness => widget.roleCode != 'driver' && widget.roleCode != 'worker';
+  bool get needsBusiness => widget.roleCode == 'mechanic' || widget.roleCode == 'auto_spares_owner';
   bool get needsLocation => widget.roleCode == 'mechanic' || widget.roleCode == 'auto_spares_owner';
 
   @override
   void dispose() {
-    name.dispose(); phone.dispose(); business.dispose(); location.dispose();
+    name.dispose(); nationalId.dispose(); nationalIdFullName.dispose(); phone.dispose(); business.dispose(); location.dispose();
     services.dispose(); pin.dispose(); confirmPin.dispose();
     super.dispose();
   }
@@ -1133,6 +1206,10 @@ class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
     try {
       final normalized = normalizeKenyanPhone(phone.text);
       if (name.text.trim().length < 2) throw const FormatException('Enter your full name.');
+      final idNumber = nationalId.text.replaceAll(RegExp(r'[^0-9]'), '');
+      final idName = nationalIdFullName.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (!RegExp(r'^\d{7,8}$').hasMatch(idNumber)) throw const FormatException('Enter a valid Kenyan National ID number (7 or 8 digits).');
+      if (idName.length < 2 || idName.length > 120) throw const FormatException('Enter the full name exactly as printed on your National ID.');
       if (!RegExp(r'^\d{4}$').hasMatch(pin.text)) throw const FormatException('Choose a four-digit PIN.');
       if (pin.text != confirmPin.text) throw const FormatException('The PIN entries do not match.');
       if (needsBusiness && business.text.trim().length < 2) {
@@ -1146,6 +1223,8 @@ class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
       final response = await db.functions.invoke('tajir-provider-register', body: {
         'role_code': widget.roleCode,
         'full_name': name.text.trim(),
+        'national_id': idNumber,
+        'national_id_full_name': idName,
         'phone': normalized,
         'pin': pin.text,
         'business_name': business.text.trim(),
@@ -1198,6 +1277,12 @@ class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
             const SizedBox(height: 18),
             TextField(controller: name, textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Full name for your TAJIR account', border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            TextField(controller: nationalId, keyboardType: TextInputType.number, maxLength: 8,
+              decoration: const InputDecoration(labelText: 'Kenyan National ID number', border: OutlineInputBorder(), counterText: '')),
+            const SizedBox(height: 12),
+            TextField(controller: nationalIdFullName, textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Full name exactly as printed on National ID', border: OutlineInputBorder())),
             const SizedBox(height: 12),
             TextField(controller: phone, keyboardType: TextInputType.phone,
               decoration: const InputDecoration(labelText: 'Phone number', hintText: '07XXXXXXXX', border: OutlineInputBorder())),
@@ -4730,13 +4815,39 @@ class AccountAccessIssuePage extends StatelessWidget {
 
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key});
-  @override Widget build(BuildContext context) => Column(children: [
-    Container(width: 64, height: 64, decoration: BoxDecoration(color: brandGreen, borderRadius: BorderRadius.circular(18)),
-      child: const Icon(Icons.agriculture, color: brandGold, size: 38)),
-    const SizedBox(height: 8),
-    const Text('TAJIR', style: TextStyle(fontSize: 30, letterSpacing: 4, fontWeight: FontWeight.w900, color: brandGreen)),
-    const Text('GROWING TRADE, CONNECTING FARMERS', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, letterSpacing: 1.1)),
-  ]);
+  @override Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 78,
+        height: 78,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF23864A), brandGreen, Color(0xFF0D4D2B)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [BoxShadow(color: brandGreen.withOpacity(.22), blurRadius: 18, offset: const Offset(0, 7))],
+          border: Border.all(color: brandGold.withOpacity(.85), width: 2),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(right: 7, top: 6, child: Icon(Icons.auto_awesome, size: 17, color: brandGold.withOpacity(.95))),
+            const Icon(Icons.agriculture_rounded, color: Colors.white, size: 43),
+            Positioned(bottom: 5, left: 9, child: Icon(Icons.eco_rounded, size: 17, color: brandGold)),
+          ],
+        ),
+      ),
+      const SizedBox(height: 9),
+      const Text('TAJIR', style: TextStyle(fontSize: 31, letterSpacing: 4.5, fontWeight: FontWeight.w900, color: brandGreen)),
+      const SizedBox(height: 2),
+      const Text('CONNECTING MARKETS. EMPOWERING BUSINESSES.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 9, letterSpacing: .65, fontWeight: FontWeight.w800, color: Color(0xFF56715D))),
+    ],
+  );
 }
 
 
