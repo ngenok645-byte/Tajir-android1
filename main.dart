@@ -1054,8 +1054,6 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   Timer? _idleTimer;
   DateTime _lastActivity = DateTime.now();
   StreamSubscription<AuthState>? _authSubscription;
-  bool _signOutInProgress = false;
-
   @override void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
@@ -1095,35 +1093,20 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     await Supabase.instance.client.auth.signOut();
   }
 
-  Future<void> _signOutForAppExit() async {
-    if (_signOutInProgress || !tajirBackendConfigured ||
-        Supabase.instance.client.auth.currentSession == null) return;
-    _signOutInProgress = true;
-    _idleTimer?.cancel();
-    try {
-      await Supabase.instance.client.auth.signOut();
-    } catch (_) {
-      // Do not expose lifecycle cleanup errors; AuthGate will still enforce
-      // the server session state when the app is opened again.
-    } finally {
-      _signOutInProgress = false;
-    }
-  }
-
   @override void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Leaving TAJIR for another app, the home screen, or the app switcher
-    // ends the local session. A fresh sign-in is required on the next launch.
+    // App switching, the home screen, and screen locking are not sign-out
+    // actions. Pause the idle timer while TAJIR is not visible so background
+    // time cannot expire a user's session. Explicit sign-out and server-side
+    // session revocation still clear the session; the foreground idle timeout
+    // is restarted when the user returns.
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      _signOutForAppExit();
+      _idleTimer?.cancel();
     } else if (state == AppLifecycleState.resumed) {
       if (tajirBackendConfigured && Supabase.instance.client.auth.currentSession != null) {
-        if (DateTime.now().difference(_lastActivity) >= _idleLimit) {
-          _expireSession();
-        } else {
-          _armTimer();
-        }
+        _lastActivity = DateTime.now();
+        _armTimer();
       }
     }
   }
@@ -5571,11 +5554,16 @@ class _DirectorOrdersPageState extends State<DirectorOrdersPage> {
     await updateStatus(row, 'cancelled');
   }
 
-  Future<void> permanentlyDeleteCancelledOrder(Map<String,dynamic> row) async {
-    if ((row['status'] ?? '').toString().toLowerCase() != 'cancelled') return;
+  Future<void> permanentlyDeleteMistakenOrder(Map<String,dynamic> row) async {
+    final source = row['_source'].toString();
+    final status = (row['status'] ?? '').toString().toLowerCase();
+    final deletable = source == 'sales_orders'
+      ? ['draft','submitted','awaiting_payment','cancelled'].contains(status)
+      : ['pending','cancelled','declined'].contains(status);
+    if (!deletable || isCleared(row) || numVal(paidByOrder[row['id'].toString()]) > 0) return;
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Permanently delete cancelled order?'),
-      content: const Text('TAJIR will check for linked payments, sales, delivery, refund or item records first. Orders with linked financial or fulfilment records will be retained. Deletion is recorded in the audit trail.'),
+      title: const Text('Delete wrongly entered order?'),
+      content: const Text('This permanently removes the mistaken order only if TAJIR confirms there are no linked payments, sales, deliveries or refunds. Any linked financial or fulfilment record blocks deletion. The action is recorded in the audit trail.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep order')),
         FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red),
@@ -5589,7 +5577,7 @@ class _DirectorOrdersPageState extends State<DirectorOrdersPage> {
         'p_source_table': row['_source'].toString(), 'p_order_id': row['id'].toString(),
       });
       await load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cancelled order permanently deleted and audit trail updated.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mistaken order deleted and audit trail updated.')));
     } catch (e) {
       final raw=e.toString().toLowerCase();
       final message=raw.contains('linked payment') || raw.contains('linked sale') || raw.contains('linked delivery') || raw.contains('linked refund') || raw.contains('linked item')
@@ -5712,12 +5700,12 @@ class _DirectorOrdersPageState extends State<DirectorOrdersPage> {
                     child:Text(next.replaceAll('_',' ').toUpperCase()),
                   )),
                 ]),
-              if (!isCleared(r) && status.toLowerCase() == 'cancelled')
+              if (!isCleared(r) && !['paid','completed','delivered','in_transit','dispatched','processing','accepted','approved'].contains(status.toLowerCase()) && numVal(paidByOrder[orderId]) <= 0)
                 Align(alignment: Alignment.centerRight, child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                  onPressed: busy ? null : () => permanentlyDeleteCancelledOrder(r),
+                  onPressed: busy ? null : () => permanentlyDeleteMistakenOrder(r),
                   icon: const Icon(Icons.delete_forever_outlined, size: 18),
-                  label: const Text('Delete permanently'),
+                  label: const Text('Delete wrongly entered order'),
                 )),
               if (showCleared) const Text('DELIVERED • CLEARED', style:TextStyle(color:brandGreen,fontWeight:FontWeight.bold)),
             ]),
