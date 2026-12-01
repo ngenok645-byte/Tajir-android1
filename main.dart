@@ -1111,24 +1111,6 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     }
   }
 
-  @override void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Leaving TAJIR for another app, the home screen, or the app switcher
-    // ends the local session. A fresh sign-in is required on the next launch.
-    if (state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      _signOutForAppExit();
-    } else if (state == AppLifecycleState.resumed) {
-      if (tajirBackendConfigured && Supabase.instance.client.auth.currentSession != null) {
-        if (DateTime.now().difference(_lastActivity) >= _idleLimit) {
-          _expireSession();
-        } else {
-          _armTimer();
-        }
-      }
-    }
-  }
-
   @override Widget build(BuildContext context) => Listener(
     behavior: HitTestBehavior.translucent,
     onPointerDown: (_) => _recordActivity(),
