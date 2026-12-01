@@ -6,6 +6,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:crypto/crypto.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:math' as math;
 import 'dart:async';
@@ -1218,6 +1220,7 @@ class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
           email: tajirLoginEmail(normalized),
           password: staffAuthPassword(pin.text),
         );
+        await saveTajirOfflineCredential(normalized, pin.text);
         if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
       } on AuthException {
         if (mounted) setState(() => error = 'Your account has been created. Return to Sign in and use your phone number and PIN.');
@@ -1827,6 +1830,7 @@ class _LoginPageState extends State<LoginPage> {
           email: tajirLoginEmail(normalized),
           password: staffAuthPassword(pin.text),
         );
+        await saveTajirOfflineCredential(normalized, pin.text);
         // AuthGate reacts to the new session. Close the pushed login route so
         // the authenticated TAJIR/Staff workspace is visible immediately.
         if (mounted) {
@@ -1897,6 +1901,42 @@ String normalizeKenyanPhone(String input) {
   if (digits.length == 12 && digits.startsWith('254')) return '+' + digits;
   throw const FormatException('Enter a valid Kenyan phone number, e.g. 0712345678.');
 }
+
+const FlutterSecureStorage _tajirSecureStorage = FlutterSecureStorage();
+const String _tajirOfflineSecretKey = 'tajir_offline_device_secret_v1';
+const String _tajirOfflineUserKey = 'tajir_offline_user_id_v1';
+const String _tajirOfflinePhoneKey = 'tajir_offline_phone_v1';
+const String _tajirOfflineVerifierKey = 'tajir_offline_pin_verifier_v1';
+
+Future<void> saveTajirOfflineCredential(String phone, String pin) async {
+  final user = Supabase.instance.client.auth.currentUser;
+  if (user == null) return;
+  var secret = await _tajirSecureStorage.read(key: _tajirOfflineSecretKey);
+  if (secret == null || secret.isEmpty) {
+    secret = base64Encode(List<int>.generate(32, (_) => math.Random.secure().nextInt(256)));
+    await _tajirSecureStorage.write(key: _tajirOfflineSecretKey, value: secret);
+  }
+  final normalized = normalizeKenyanPhone(phone);
+  final verifier = Hmac(sha256, base64Decode(secret)).convert(utf8.encode('$normalized|$pin')).toString();
+  await _tajirSecureStorage.write(key: _tajirOfflineUserKey, value: user.id);
+  await _tajirSecureStorage.write(key: _tajirOfflinePhoneKey, value: normalized);
+  await _tajirSecureStorage.write(key: _tajirOfflineVerifierKey, value: verifier);
+}
+
+Future<bool> verifyTajirOfflineCredential(String phone, String pin) async {
+  final user = Supabase.instance.client.auth.currentUser;
+  if (user == null || !RegExp(r'^\d{4}$').hasMatch(pin)) return false;
+  final savedUser = await _tajirSecureStorage.read(key: _tajirOfflineUserKey);
+  final savedPhone = await _tajirSecureStorage.read(key: _tajirOfflinePhoneKey);
+  final savedVerifier = await _tajirSecureStorage.read(key: _tajirOfflineVerifierKey);
+  final secret = await _tajirSecureStorage.read(key: _tajirOfflineSecretKey);
+  if (savedUser != user.id || savedPhone == null || savedVerifier == null || secret == null) return false;
+  final normalized = normalizeKenyanPhone(phone);
+  if (normalized != savedPhone) return false;
+  final candidate = Hmac(sha256, base64Decode(secret)).convert(utf8.encode('$normalized|$pin')).toString();
+  return candidate == savedVerifier;
+}
+
 
 class CustomerAuthPage extends StatefulWidget {
   final bool startInCreateAccount;
@@ -2042,6 +2082,7 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
       throw FormatException(data is Map ? (friendlyError(data['error'] ?? 'Something went wrong.') ?? 'Customer sign-in failed.') : 'Customer sign-in failed.');
     }
     await db.auth.verifyOTP(tokenHash: data['token_hash'].toString(), type: OtpType.magiclink);
+    await saveTajirOfflineCredential(normalizedPhone, customerPin);
   }
 
   Future<void> submit() async {
