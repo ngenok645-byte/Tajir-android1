@@ -1156,9 +1156,18 @@ class _TajirOfflinePinLoginPageState extends State<TajirOfflinePinLoginPage> {
     if (busy) return;
     setState(() { busy = true; error = null; });
     try {
-      if (!RegExp(r'^\d{4}$').hasMatch(pin.text.trim())) throw const FormatException('Enter your four-digit PIN.');
+      final lockout = await tajirOfflineLockoutRemaining();
+      if (lockout != null) {
+        throw FormatException('Too many incorrect attempts. Try again in ${(lockout.inMinutes + 1)} minute(s).');
+      }
+      if (!RegExp(r'^\\d{4}$').hasMatch(pin.text.trim())) throw const FormatException('Enter your four-digit PIN.');
       final valid = await verifyTajirOfflineCredential(phone.text.trim(), pin.text.trim());
-      if (!valid) throw const FormatException('Offline sign-in failed. Check your phone number and PIN. First sign-in on this device requires internet.');
+      if (!valid) {
+        final locked = await recordTajirOfflinePinFailure();
+        if (locked) throw const FormatException('Three incorrect attempts. Offline sign-in is locked for 5 minutes.');
+        throw const FormatException('Offline sign-in failed. Check your phone number and PIN. First sign-in on this device requires internet.');
+      }
+      await clearTajirOfflinePinFailures();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const AccountRouter()));
     } catch (e) {
@@ -2006,6 +2015,42 @@ Future<bool> verifyTajirOfflineCredential(String phone, String pin) async {
   if (normalized != savedPhone) return false;
   final candidate = Hmac(sha256, base64Decode(secret)).convert(utf8.encode('$normalized|$pin')).toString();
   return candidate == savedVerifier;
+}
+
+const String _tajirOfflineAttemptsKey = 'tajir_offline_pin_attempts_v1';
+const String _tajirOfflineLockoutUntilKey = 'tajir_offline_pin_lockout_until_v1';
+
+Future<Duration?> tajirOfflineLockoutRemaining() async {
+  final raw = await _tajirSecureStorage.read(key: _tajirOfflineLockoutUntilKey);
+  final until = int.tryParse(raw ?? '');
+  if (until == null) return null;
+  final remaining = DateTime.fromMillisecondsSinceEpoch(until).difference(DateTime.now());
+  if (remaining <= Duration.zero) {
+    await _tajirSecureStorage.delete(key: _tajirOfflineLockoutUntilKey);
+    await _tajirSecureStorage.delete(key: _tajirOfflineAttemptsKey);
+    return null;
+  }
+  return remaining;
+}
+
+Future<bool> recordTajirOfflinePinFailure() async {
+  final current = int.tryParse(await _tajirSecureStorage.read(key: _tajirOfflineAttemptsKey) ?? '') ?? 0;
+  final attempts = current + 1;
+  if (attempts >= 3) {
+    await _tajirSecureStorage.write(
+      key: _tajirOfflineLockoutUntilKey,
+      value: DateTime.now().add(const Duration(minutes: 5)).millisecondsSinceEpoch.toString(),
+    );
+    await _tajirSecureStorage.delete(key: _tajirOfflineAttemptsKey);
+    return true;
+  }
+  await _tajirSecureStorage.write(key: _tajirOfflineAttemptsKey, value: attempts.toString());
+  return false;
+}
+
+Future<void> clearTajirOfflinePinFailures() async {
+  await _tajirSecureStorage.delete(key: _tajirOfflineAttemptsKey);
+  await _tajirSecureStorage.delete(key: _tajirOfflineLockoutUntilKey);
 }
 
 
