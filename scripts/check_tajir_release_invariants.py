@@ -73,6 +73,12 @@ checks = {
     "receipt generation remains present": (
         "showTajirReceipt" in app and "receiptNumber" in app
     ),
+    "backgrounding and screen locking do not sign users out": (
+        "Pause the idle timer while TAJIR is not visible" in app
+        and "_signOutForAppExit" not in app
+        and "state == AppLifecycleState.paused" in app
+        and "_idleTimer?.cancel();" in app
+    ),
 }
 
 failed = [name for name, passed in checks.items() if not passed]
