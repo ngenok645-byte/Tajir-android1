@@ -5554,11 +5554,16 @@ class _DirectorOrdersPageState extends State<DirectorOrdersPage> {
     await updateStatus(row, 'cancelled');
   }
 
-  Future<void> permanentlyDeleteCancelledOrder(Map<String,dynamic> row) async {
-    if ((row['status'] ?? '').toString().toLowerCase() != 'cancelled') return;
+  Future<void> permanentlyDeleteMistakenOrder(Map<String,dynamic> row) async {
+    final source = row['_source'].toString();
+    final status = (row['status'] ?? '').toString().toLowerCase();
+    final deletable = source == 'sales_orders'
+      ? ['draft','submitted','awaiting_payment','cancelled'].contains(status)
+      : ['pending','cancelled','declined'].contains(status);
+    if (!deletable || isCleared(row) || numVal(paidByOrder[row['id'].toString()]) > 0) return;
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Permanently delete cancelled order?'),
-      content: const Text('TAJIR will check for linked payments, sales, delivery, refund or item records first. Orders with linked financial or fulfilment records will be retained. Deletion is recorded in the audit trail.'),
+      title: const Text('Delete wrongly entered order?'),
+      content: const Text('This permanently removes the mistaken order only if TAJIR confirms there are no linked payments, sales, deliveries or refunds. Any linked financial or fulfilment record blocks deletion. The action is recorded in the audit trail.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep order')),
         FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red),
@@ -5572,7 +5577,7 @@ class _DirectorOrdersPageState extends State<DirectorOrdersPage> {
         'p_source_table': row['_source'].toString(), 'p_order_id': row['id'].toString(),
       });
       await load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cancelled order permanently deleted and audit trail updated.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mistaken order deleted and audit trail updated.')));
     } catch (e) {
       final raw=e.toString().toLowerCase();
       final message=raw.contains('linked payment') || raw.contains('linked sale') || raw.contains('linked delivery') || raw.contains('linked refund') || raw.contains('linked item')
@@ -5695,12 +5700,12 @@ class _DirectorOrdersPageState extends State<DirectorOrdersPage> {
                     child:Text(next.replaceAll('_',' ').toUpperCase()),
                   )),
                 ]),
-              if (!isCleared(r) && status.toLowerCase() == 'cancelled')
+              if (!isCleared(r) && !['paid','completed','delivered','in_transit','dispatched','processing','accepted','approved'].contains(status.toLowerCase()) && numVal(paidByOrder[orderId]) <= 0)
                 Align(alignment: Alignment.centerRight, child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                  onPressed: busy ? null : () => permanentlyDeleteCancelledOrder(r),
+                  onPressed: busy ? null : () => permanentlyDeleteMistakenOrder(r),
                   icon: const Icon(Icons.delete_forever_outlined, size: 18),
-                  label: const Text('Delete permanently'),
+                  label: const Text('Delete wrongly entered order'),
                 )),
               if (showCleared) const Text('DELIVERED • CLEARED', style:TextStyle(color:brandGreen,fontWeight:FontWeight.bold)),
             ]),
