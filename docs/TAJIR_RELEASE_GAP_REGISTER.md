@@ -35,3 +35,10 @@ This register supplements `TAJIR_PRODUCTION_REGRESSION_CHECKLIST.md`. A source-c
 7. Offline trading outbox, retry/idempotency, conflict handling and duplicate prevention.
 8. Receipts and references, update check/download/install, Android back navigation, logout and common network/error states.
 9. Verify signed APK certificate continuity and test installation over the currently deployed TAJIR version.
+
+
+## Follow-up implementation (2026-12-01)
+
+| Area | Change made | Status | Required closure evidence |
+|---|---|---|---|
+| Session lifecycle | Updated `TajirSessionGuard` so hidden/paused/detached lifecycle states pause the foreground idle timer instead of signing out. Returning to the app restarts the 15-minute foreground idle timer. Explicit sign-out and server-side revocation remain effective. Added a static regression invariant. | Implemented in `fix/session-background-persistence`; pending merge and device validation | On Android, sign in; switch to another app and return; lock/unlock; leave in background longer than 15 minutes; confirm session remains. Then leave TAJIR in foreground idle for 15 minutes and confirm timeout signs out. |
