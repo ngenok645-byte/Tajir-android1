@@ -1095,18 +1095,19 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     await Supabase.instance.client.auth.signOut();
   }
 
-  Future<void> _signOutForAppExit() async {
-    if (_signOutInProgress || !tajirBackendConfigured ||
-        Supabase.instance.client.auth.currentSession == null) return;
-    _signOutInProgress = true;
-    _idleTimer?.cancel();
-    try {
-      await Supabase.instance.client.auth.signOut();
-    } catch (_) {
-      // Do not expose lifecycle cleanup errors; AuthGate will still enforce
-      // the server session state when the app is opened again.
-    } finally {
-      _signOutInProgress = false;
+  // Keep the locally persisted Supabase session when the app is backgrounded.
+  // This allows a previously authenticated user to reopen TAJIR without a
+  // network connection while the saved session remains valid. Explicit sign-out
+  // and the 15-minute inactivity expiry still clear the session.
+  @override void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (tajirBackendConfigured && Supabase.instance.client.auth.currentSession != null) {
+        if (DateTime.now().difference(_lastActivity) >= _idleLimit) {
+          _expireSession();
+        } else {
+          _armTimer();
+        }
+      }
     }
   }
 
