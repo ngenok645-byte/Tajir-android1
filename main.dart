@@ -1119,7 +1119,7 @@ class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
   bool busy = false;
   String? error;
 
-  bool get needsBusiness => widget.roleCode != 'driver' && widget.roleCode != 'worker';
+  bool get needsBusiness => widget.roleCode == 'mechanic' || widget.roleCode == 'auto_spares_owner';
   bool get needsLocation => widget.roleCode == 'mechanic' || widget.roleCode == 'auto_spares_owner';
 
   @override
