@@ -337,8 +337,8 @@ jobs:
               exit 0
             fi
             if [ "$attempt" -lt 4 ]; then
-              wait_seconds=$((attempt * 30))
-              echo "Build failed; waiting ${wait_seconds}s before retrying transient dependency downloads."
+              wait_seconds=$((attempt * 90))
+              echo "Build failed; waiting ${wait_seconds}s before retrying transient dependency downloads (including Maven Central rate limits)."
               sleep "$wait_seconds"
             fi
           done
