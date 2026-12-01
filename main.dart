@@ -6446,6 +6446,12 @@ class _StaffAccountsPageState extends State<StaffAccountsPage> {
         .select('user_id,is_active,app_roles(name,code)')
         .eq('is_active', true);
       final profiles = await db.from('profiles').select('id,display_name,phone,status,created_at').order('display_name');
+      // Customer records are a separate directory from staff role assignments.
+      // Include active customer profiles here so director account oversight does
+      // not depend on a customer having a separate active app-role assignment.
+      final customerRows = await db.from('customers')
+        .select('profile_id,full_name,phone,customer_type,active,deleted_at')
+        .isFilter('deleted_at', null);
       final names = <String, String>{
         for (final p in List<Map<String, dynamic>>.from(profiles))
           p['id'].toString(): (p['display_name'] ?? 'Unnamed account').toString()
@@ -6460,6 +6466,12 @@ class _StaffAccountsPageState extends State<StaffAccountsPage> {
         grouped.putIfAbsent(id, () => <String>[]).add(label);
         final code = role is Map ? (role['code'] ?? '').toString() : '';
         if (code.isNotEmpty) groupedCodes.putIfAbsent(id, () => <String>[]).add(code);
+      }
+      for (final customer in List<Map<String,dynamic>>.from(customerRows)) {
+        final id = customer['profile_id']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        grouped.putIfAbsent(id, () => <String>[]).add('Customer');
+        groupedCodes.putIfAbsent(id, () => <String>[]).add('customer');
       }
       final result = grouped.entries.map((entry) => <String, dynamic>{
         'user_id': entry.key,
@@ -6648,11 +6660,11 @@ class _StaffAccountsPageState extends State<StaffAccountsPage> {
       )),
       if (loading) const LinearProgressIndicator(),
       if (error.isNotEmpty) Text(error, style: const TextStyle(color: Colors.red)),
-      if (!loading && accounts.isEmpty && error.isEmpty) const Text('No active staff role assignments were found.'),
+      if (!loading && accounts.isEmpty && error.isEmpty) const Text('No active staff or customer accounts were found.'),
       ...accounts.map((account) => Card(child: ListTile(
         leading: const CircleAvatar(child: Icon(Icons.person_outline)),
         title: Text(account['name'].toString()),
-        subtitle: Text((account['roles'] as List<String>).join(' • ')+' • '+((account['status']??'unknown').toString())),
+        subtitle: Text((account['roles'] as List<String>).join(' • ')+' • '+((account['status']??'unknown').toString())+((account['phone']??'').toString().trim().isEmpty?'':' • '+account['phone'].toString())),
         onTap:()=>inspectStaffAccount(account),
         trailing:Row(mainAxisSize:MainAxisSize.min,children:[
           IconButton(tooltip:(account['phone']??'').toString().trim().isEmpty?'No registered phone number':'Call ${account['name']}',icon:const Icon(Icons.call,color:brandGreen),
