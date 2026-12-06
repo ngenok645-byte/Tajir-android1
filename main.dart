@@ -10417,3 +10417,5 @@ class _PreviewHomeState extends State<PreviewHome> {
     );
   }
 }
+
+// CI rerun marker: verify the latest offline PIN implementation after source cleanup.
