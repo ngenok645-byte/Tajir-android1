@@ -3461,9 +3461,15 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final coords=points.map((p)=>{'lat':p.latitude,'lng':p.longitude,'accuracy_m':p.accuracy,'time':p.timestamp.toUtc().toIso8601String()}).toList();
    final distance=routeDistance;
    String? ownerProfileId; String? serviceBookingId;
-   final ownProfile=await Supabase.instance.client.from('tractor_owner_profiles').select('id').eq('profile_id',user.id).maybeSingle();
+   Map<String,dynamic>? ownProfile;
+   try { ownProfile=await Supabase.instance.client.from('tractor_owner_profiles').select('id').eq('profile_id',user.id).maybeSingle(); } catch (_) {}
    if(ownProfile!=null){ownerProfileId=ownProfile['id'].toString();}
    else{
+    final prefs=await SharedPreferences.getInstance();
+    ownerProfileId=prefs.getString('tajir_measurement_owner_profile_${user.id}');
+    if(ownerProfileId!=null && ownerProfileId!.isNotEmpty) {
+      // Cached owner profile permits an owner to record measurements without data.
+    } else {
     Map<String,dynamic>? assignment;
     try {
       assignment=await Supabase.instance.client.from('tractor_owner_service_bookings').select('id,owner_profile_id').eq('assigned_driver_profile_id',user.id).order('created_at',ascending:false).limit(1).maybeSingle();
@@ -3474,7 +3480,8 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
       if(cached.isNotEmpty){final parsed=Map<String,dynamic>.from(jsonDecode(cached.first) as Map);assignment={'id':parsed['id'],'owner_profile_id':parsed['owner_profile_id']};}
     }
     if(assignment==null)throw Exception('No saved tractor-owner assignment is available. Connect once after your owner assigns a booking, then you can measure offline.');
-    ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();
+      ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();
+     }
    }
    final record={'id':id,'user_id':user.id,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
    final prefs=await SharedPreferences.getInstance(),key='tajir_land_measurements_${user.id}';
@@ -3801,6 +3808,8 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
             .select('id,full_name,company_name,phone,status,operating_mode')
             .eq('profile_id', uid).maybeSingle();
           if (profile != null) {
+            final profilePrefs = await SharedPreferences.getInstance();
+            await profilePrefs.setString('tajir_measurement_owner_profile_${uid}', profile!['id'].toString());
             final measurementRows = await db.from('tractor_land_measurements').select('id,measured_by_user_id,service_booking_id,measurement_type,area_acres,area_m2,distance_m,perimeter_m,point_count,max_accuracy_m,measured_at')
               .eq('owner_profile_id', profile!['id']).order('measured_at', ascending: false);
             landMeasurements = List<Map<String,dynamic>>.from(measurementRows);
