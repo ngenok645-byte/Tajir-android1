@@ -3753,6 +3753,7 @@ class AccountRouter extends StatelessWidget {
         return RoleWorkspacePage(roleCode: entry.key, roleName: entry.value);
       }
     }
+    if (roleCodes.contains('supplier')) return const TajirSupplierPortalPage();
 
     // Accounts without an operational role may continue to the client portal.
     // This also preserves the client side of a multi-role account.
