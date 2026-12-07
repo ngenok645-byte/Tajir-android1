@@ -3966,27 +3966,48 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
   Future<void> load() async {
     if (mounted) setState(() { loading = true; error = ''; });
     try {
-      profile = null; primary = []; secondary = []; requests = [];
+      profile = null; primary = []; secondary = []; requests = []; landMeasurements = [];
       switch (widget.roleCode) {
         case 'tractor_owner':
           profile = await db.from('tractor_owner_profiles')
             .select('id,full_name,company_name,phone,status,operating_mode')
             .eq('profile_id', uid).maybeSingle();
           if (profile != null) {
-            final profilePrefs = await SharedPreferences.getInstance();
-            await profilePrefs.setString('tajir_measurement_owner_profile_${uid}', profile!['id'].toString());
-            final measurementRows = await db.from('tractor_land_measurements').select('id,measured_by_user_id,service_booking_id,measurement_type,area_acres,area_m2,distance_m,perimeter_m,point_count,max_accuracy_m,measured_at')
-              .eq('owner_profile_id', profile!['id']).order('measured_at', ascending: false);
-            landMeasurements = List<Map<String,dynamic>>.from(measurementRows);
             final ownerId = profile!['id'].toString();
-            final assets = await db.from('tractor_owner_assets')
-              .select('id,tractor_id,verification_status,verified_at,created_at')
-              .eq('owner_id', ownerId).order('created_at', ascending: false);
-            primary = List<Map<String,dynamic>>.from(assets);
+            final profilePrefs = await SharedPreferences.getInstance();
+            await profilePrefs.setString('tajir_measurement_owner_profile_${uid}', ownerId);
+
+            // Measurement history is an optional panel. A table/RLS/network
+            // problem must never prevent the owner's tractor and repair
+            // dashboards from loading.
+            try {
+              final measurementRows = await db.from('tractor_land_measurements')
+                .select('id,measured_by_user_id,service_booking_id,measurement_type,area_acres,area_m2,distance_m,perimeter_m,point_count,max_accuracy_m,measured_at')
+                .eq('owner_profile_id', ownerId).order('measured_at', ascending: false);
+              landMeasurements = List<Map<String,dynamic>>.from(measurementRows);
+            } catch (measurementError) {
+              landMeasurements = [];
+              debugPrint('TAJIR owner measurement history unavailable: $measurementError');
+            }
+
+            try {
+              final assets = await db.from('tractor_owner_assets')
+                .select('id,tractor_id,verification_status,verified_at,created_at')
+                .eq('owner_id', ownerId).order('created_at', ascending: false);
+              primary = List<Map<String,dynamic>>.from(assets);
+            } catch (assetError) {
+              primary = [];
+              debugPrint('TAJIR tractor asset list unavailable: $assetError');
+            }
           }
-          final jobs = await db.from('tractor_repair_jobs').select()
-            .eq('owner_user_id', uid).order('requested_at', ascending: false);
-          secondary = List<Map<String,dynamic>>.from(jobs);
+          try {
+            final jobs = await db.from('tractor_repair_jobs').select()
+              .eq('owner_user_id', uid).order('requested_at', ascending: false);
+            secondary = List<Map<String,dynamic>>.from(jobs);
+          } catch (jobError) {
+            secondary = [];
+            debugPrint('TAJIR owner repair history unavailable: $jobError');
+          }
           break;
         case 'driver':
           await syncTajirOfflineDriverUpdates();
