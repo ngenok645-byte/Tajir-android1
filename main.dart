@@ -3416,7 +3416,14 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final user=Supabase.instance.client.auth.currentUser;if(user==null)return;
    final prefs=await SharedPreferences.getInstance();final key='tajir_land_measurements_${user.id}';
    final rows=(prefs.getStringList(key)??<String>[]).map((v)=>jsonDecode(v) as Map<String,dynamic>).toList();var changed=false;
-   for(var i=0;i<rows.length;i++){if(rows[i]['sync_status']=='synced')continue;try{await Supabase.instance.client.from('land_measurements').upsert(rows[i]);rows[i]['sync_status']='synced';changed=true;}catch(_){}}
+   for(var i=0;i<rows.length;i++){if(rows[i]['sync_status']=='synced')continue;try{
+    final row=rows[i];
+    final shared=<String,dynamic>{'id':row['id'],'owner_profile_id':row['owner_profile_id'],'measured_by_user_id':row['measured_by_user_id'],'service_booking_id':row['service_booking_id'],'measurement_type':row['measurement_type'],'distance_m':row['distance_m'],'distance_km':row['distance_km'],'area_m2':row['area_m2'],'area_acres':row['area_acres'],'perimeter_m':row['perimeter_m'],'points':row['points'],'point_count':row['point_count'],'max_accuracy_m':row['max_accuracy_m'],'measured_at':row['measured_at']};
+    if(shared['owner_profile_id']!=null)await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);
+    final legacy=Map<String,dynamic>.from(row)..remove('owner_profile_id')..remove('measured_by_user_id')..remove('service_booking_id');
+    await Supabase.instance.client.from('land_measurements').upsert(legacy);
+    rows[i]['sync_status']='synced';changed=true;
+   }catch(_){}}
    if(changed)await prefs.setStringList(key,rows.map((v)=>jsonEncode(v)).toList());
   }catch(_){}
  }
@@ -3453,11 +3460,24 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final id='${user.id}_${DateTime.now().microsecondsSinceEpoch}';
    final coords=points.map((p)=>{'lat':p.latitude,'lng':p.longitude,'accuracy_m':p.accuracy,'time':p.timestamp.toUtc().toIso8601String()}).toList();
    final distance=routeDistance;
-   final record={'id':id,'user_id':user.id,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
+   String? ownerProfileId; String? serviceBookingId;
+   final ownProfile=await Supabase.instance.client.from('tractor_owner_profiles').select('id').eq('profile_id',user.id).maybeSingle();
+   if(ownProfile!=null){ownerProfileId=ownProfile['id'].toString();}
+   else{
+    final assignment=await Supabase.instance.client.from('tractor_owner_service_bookings').select('id,owner_profile_id').eq('assigned_driver_profile_id',user.id).order('created_at',ascending:false).limit(1).maybeSingle();
+    if(assignment==null)throw Exception('This driver is not assigned to a tractor owner. Ask the owner to assign you to a service booking before saving a shared measurement.');
+    ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();
+   }
+   final record={'id':id,'user_id':user.id,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
    final prefs=await SharedPreferences.getInstance(),key='tajir_land_measurements_${user.id}';
    final list=(prefs.getStringList(key)??<String>[]).map((v)=>jsonDecode(v) as Map<String,dynamic>).toList()..add(record);
    await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());
-   var synced=false;try{await Supabase.instance.client.from('land_measurements').upsert(record);synced=true;}catch(_){}
+   var synced=false;try{
+    final shared=<String,dynamic>{'id':record['id'],'owner_profile_id':record['owner_profile_id'],'measured_by_user_id':record['measured_by_user_id'],'service_booking_id':record['service_booking_id'],'measurement_type':record['measurement_type'],'distance_m':record['distance_m'],'distance_km':record['distance_km'],'area_m2':record['area_m2'],'area_acres':record['area_acres'],'perimeter_m':record['perimeter_m'],'points':record['points'],'point_count':record['point_count'],'max_accuracy_m':record['max_accuracy_m'],'measured_at':record['measured_at']};
+    await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);
+    final legacy=Map<String,dynamic>.from(record)..remove('owner_profile_id')..remove('measured_by_user_id')..remove('service_booking_id');
+    await Supabase.instance.client.from('land_measurements').upsert(legacy);synced=true;
+   }catch(_){}
    if(synced){record['sync_status']='synced';list[list.length-1]=record;await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());}
    if(!mounted)return;
    final summary=measurementType=='area'?'Area: ${acres.toStringAsFixed(3)} acres\\n${(areaM2/10000).toStringAsFixed(4)} hectares\\n${areaM2.toStringAsFixed(1)} m²\\nBoundary perimeter: ${perimeter.toStringAsFixed(1)} m':'Route distance: ${distance.toStringAsFixed(1)} m (${(distance/1000).toStringAsFixed(3)} km)';
@@ -3756,7 +3776,7 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
   bool loading = true, busy = false;
   String error = '';
   Map<String,dynamic>? profile;
-  List<Map<String,dynamic>> primary = [], secondary = [], requests = [];
+  List<Map<String,dynamic>> primary = [], secondary = [], requests = [], landMeasurements = [];
 
   @override void initState() { super.initState(); load(); WidgetsBinding.instance.addPostFrameCallback((_) => promptForTajirUpdate(context)); }
 
@@ -3773,6 +3793,9 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
             .select('id,full_name,company_name,phone,status,operating_mode')
             .eq('profile_id', uid).maybeSingle();
           if (profile != null) {
+            final measurementRows = await db.from('tractor_land_measurements').select('id,measured_by_user_id,service_booking_id,measurement_type,area_acres,area_m2,distance_m,perimeter_m,point_count,max_accuracy_m,measured_at')
+              .eq('owner_profile_id', profile!['id']).order('measured_at', ascending: false);
+            landMeasurements = List<Map<String,dynamic>>.from(measurementRows);
             final ownerId = profile!['id'].toString();
             final assets = await db.from('tractor_owner_assets')
               .select('id,tractor_id,verification_status,verified_at,created_at')
@@ -3824,6 +3847,7 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
         'primary': primary,
         'secondary': secondary,
         'requests': requests,
+        'land_measurements': landMeasurements,
         'saved_at': DateTime.now().toUtc().toIso8601String(),
       });
     } catch (e) {
@@ -3833,6 +3857,7 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
         primary = List<Map<String,dynamic>>.from(cached['primary'] as List? ?? const []);
         secondary = List<Map<String,dynamic>>.from(cached['secondary'] as List? ?? const []);
         requests = List<Map<String,dynamic>>.from(cached['requests'] as List? ?? const []);
+        landMeasurements = List<Map<String,dynamic>>.from(cached['land_measurements'] as List? ?? const []);
         error = 'Offline mode: showing saved records. New changes will sync when connection returns.';
       } else {
         error = 'Could not load your workspace: ${friendlyError(e)}';
@@ -4176,6 +4201,14 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
           ),
         ));
         out.add(sectionTitle('My tractors', primary.length));
+        out.add(sectionTitle('Land measurements • owner and assigned drivers', landMeasurements.length));
+        if (landMeasurements.isEmpty) out.add(const Text('No land measurements have been saved for this tractor account yet.'));
+        for (final m in landMeasurements) {
+          final isArea = (m['measurement_type'] ?? 'area') == 'area';
+          final amount = isArea ? '${(m['area_acres'] as num? ?? 0).toStringAsFixed(3)} acres • ${((m['area_m2'] as num? ?? 0)).toStringAsFixed(1)} m²' : '${((m['distance_m'] as num? ?? 0)).toStringAsFixed(1)} metres';
+          final when = DateTime.tryParse((m['measured_at'] ?? '').toString())?.toLocal().toString().split('.').first ?? 'Date unavailable';
+          out.add(recordCard(isArea ? 'Farm area measurement' : 'Route distance measurement', '$amount • ${m['point_count'] ?? 0} GPS points • $when', trailing: 'By ${m['measured_by_user_id'] == uid ? 'Owner' : 'Driver'}'));
+        }
         out.add(Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
             appBar: AppBar(title: const Text('Repair and spare-parts marketplace')),
