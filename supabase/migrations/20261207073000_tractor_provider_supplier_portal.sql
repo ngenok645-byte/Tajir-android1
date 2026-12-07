@@ -29,6 +29,7 @@ create index if not exists supplier_product_offers_status_created_idx
   on public.supplier_product_offers(status, created_at desc);
 
 alter table public.supplier_product_offers enable row level security;
+grant select, insert on public.supplier_product_offers to authenticated;
 
 drop policy if exists supplier_offer_read_own on public.supplier_product_offers;
 create policy supplier_offer_read_own on public.supplier_product_offers
