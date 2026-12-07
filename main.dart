@@ -5197,7 +5197,7 @@ class _DirectorMasterOversightPageState extends State<DirectorMasterOversightPag
   Map<String,dynamic> summary={};
   static const roles=<Map<String,String>>[
     {'code':'director','name':'TAJIR'},{'code':'buyer','name':'Buyer'},
-    {'code':'seller','name':'Seller'},{'code':'worker','name':'Worker'},
+    {'code':'seller','name':'Seller'},{'code':'supplier','name':'TAJIR Supplier'},{'code':'worker','name':'Worker'},
     {'code':'tractor_owner','name':'Tractor Owner'},{'code':'driver','name':'Driver'},
     {'code':'mechanic','name':'Mechanic'},{'code':'auto_spares_owner','name':'Auto-spares Owner'},
   ];
@@ -5205,6 +5205,7 @@ class _DirectorMasterOversightPageState extends State<DirectorMasterOversightPag
     'director':['sales','purchases','customer_payments','supplier_payments','inventory_balances','stock_movements'],
     'buyer':['sales_orders','marketplace_listing_offers','marketplace_purchase_requests','customer_product_requests','customer_custom_product_requests'],
     'seller':['marketplace_listings','marketplace_purchase_requests','customer_custom_product_requests'],
+    'supplier':['suppliers','supplier_product_offers','purchases','purchase_items','supplier_payments'],
     'worker':['staff_tasks','staff_activity_reports'],
     'tractor_owner':['tractor_service_jobs','tractor_repair_jobs'],
     'driver':['deliveries','tractor_service_jobs'],
@@ -5270,7 +5271,7 @@ class _DirectorMasterOversightPageState extends State<DirectorMasterOversightPag
     return 0;
   }
   int volume(String c)=>(tables[c]??[]).fold<int>(0,(n,t)=>n+(activity[t]??0));
-  IconData roleIcon(String c){switch(c){case 'director':return Icons.admin_panel_settings;case 'buyer':return Icons.shopping_cart;case 'seller':return Icons.storefront;case 'worker':return Icons.groups;case 'tractor_owner':return Icons.agriculture;case 'driver':return Icons.local_shipping;case 'mechanic':return Icons.handyman;default:return Icons.settings;}}
+  IconData roleIcon(String c){switch(c){case 'director':return Icons.admin_panel_settings;case 'buyer':return Icons.shopping_cart;case 'seller':return Icons.storefront;case 'supplier':return Icons.inventory_2_outlined;case 'worker':return Icons.groups;case 'tractor_owner':return Icons.agriculture;case 'driver':return Icons.local_shipping;case 'mechanic':return Icons.handyman;default:return Icons.settings;}}
   Future<void> inspectAccount(Map<String,dynamic> a) async {
     final uid=db.auth.currentUser?.id;
     if(uid==null){
