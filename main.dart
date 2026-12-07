@@ -3792,7 +3792,7 @@ class _TajirSupplierPortalPageState extends State<TajirSupplierPortalPage> {
   bool loading = true, saving = false;
   String error = '';
   Map<String,dynamic>? supplier;
-  List<Map<String,dynamic>> offers = [];
+  List<Map<String,dynamic>> offers = [], purchases = [], supplierPayments = [];
 
   @override void initState() { super.initState(); load(); }
   @override void dispose() {
@@ -3811,14 +3811,20 @@ class _TajirSupplierPortalPageState extends State<TajirSupplierPortalPage> {
         contact.text = (supplier!['contact_name'] ?? '').toString();
         phone.text = (supplier!['phone'] ?? '').toString();
         location.text = (supplier!['location'] ?? '').toString();
-        final rows = await db.from('supplier_product_offers').select('id,product_name,quantity,unit,proposed_price_per_unit,notes,status,created_at').eq('supplier_id', supplier!['id']).order('created_at', ascending: false);
-        offers = List<Map<String,dynamic>>.from(rows);
+        final rows = await Future.wait<dynamic>([
+          db.from('supplier_product_offers').select('id,product_name,quantity,unit,proposed_price_per_unit,notes,status,created_at').eq('supplier_id', supplier!['id']).order('created_at', ascending: false),
+          db.from('purchases').select('id,purchase_number,purchase_date,status,invoice_total,payment_mode').eq('supplier_id', supplier!['id']).order('purchase_date', ascending: false),
+          db.from('supplier_payments').select('id,purchase_id,amount,status,method,payment_date,transaction_reference').eq('supplier_id', supplier!['id']).order('payment_date', ascending: false),
+        ]);
+        offers = List<Map<String,dynamic>>.from(rows[0]);
+        purchases = List<Map<String,dynamic>>.from(rows[1]);
+        supplierPayments = List<Map<String,dynamic>>.from(rows[2]);
       } else {
         final p = await db.from('profiles').select('display_name,phone').eq('id', uid).maybeSingle();
         business.text = (p?['display_name'] ?? '').toString();
         contact.text = business.text;
         phone.text = (p?['phone'] ?? '').toString();
-        offers = [];
+        offers = []; purchases = []; supplierPayments = [];
       }
     } catch (e) { error = friendlyError(e); }
     finally { if (mounted) setState(() => loading = false); }
@@ -3914,6 +3920,22 @@ class _TajirSupplierPortalPageState extends State<TajirSupplierPortalPage> {
           title: Text((o['product_name'] ?? 'Product').toString()),
           subtitle: Text(o['quantity'].toString() + ' ' + o['unit'].toString() + ' • Proposed KES ' + o['proposed_price_per_unit'].toString() + ' per unit • ' + (o['status'] ?? 'pending').toString()),
         ))),
+        const SizedBox(height: 18),
+        Text('TAJIR purchase and payment history (' + purchases.length.toString() + ')', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        if (purchases.isEmpty) const Text('No purchases have been recorded against your supplier account yet.'),
+        ...purchases.map((purchase) {
+          final purchaseId = purchase['id'].toString();
+          final related = supplierPayments.where((p) => (p['purchase_id'] ?? '').toString() == purchaseId).toList();
+          final paid = related.where((p) => p['status'] == 'verified').fold<double>(0, (sum, p) => sum + (double.tryParse((p['amount'] ?? 0).toString()) ?? 0));
+          final pending = related.where((p) => p['status'] == 'pending').fold<double>(0, (sum, p) => sum + (double.tryParse((p['amount'] ?? 0).toString()) ?? 0));
+          final total = double.tryParse((purchase['invoice_total'] ?? 0).toString()) ?? 0;
+          return Card(child: ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: Text((purchase['purchase_number'] ?? 'TAJIR purchase').toString()),
+            subtitle: Text('Date: ' + (purchase['purchase_date'] ?? '').toString() + ' • Status: ' + (purchase['status'] ?? '').toString() + '\nInvoice KES ' + total.toStringAsFixed(2) + ' • Verified paid KES ' + paid.toStringAsFixed(2) + ' • Pending KES ' + pending.toStringAsFixed(2) + ' • Balance KES ' + (total - paid).clamp(0, double.infinity).toStringAsFixed(2)),
+            isThreeLine: true,
+          ));
+        }),
       ],
     ])),
   );
