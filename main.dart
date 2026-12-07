@@ -3464,8 +3464,16 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final ownProfile=await Supabase.instance.client.from('tractor_owner_profiles').select('id').eq('profile_id',user.id).maybeSingle();
    if(ownProfile!=null){ownerProfileId=ownProfile['id'].toString();}
    else{
-    final assignment=await Supabase.instance.client.from('tractor_owner_service_bookings').select('id,owner_profile_id').eq('assigned_driver_profile_id',user.id).order('created_at',ascending:false).limit(1).maybeSingle();
-    if(assignment==null)throw Exception('This driver is not assigned to a tractor owner. Ask the owner to assign you to a service booking before saving a shared measurement.');
+    Map<String,dynamic>? assignment;
+    try {
+      assignment=await Supabase.instance.client.from('tractor_owner_service_bookings').select('id,owner_profile_id').eq('assigned_driver_profile_id',user.id).order('created_at',ascending:false).limit(1).maybeSingle();
+    } catch (_) {}
+    if(assignment==null){
+      final prefs=await SharedPreferences.getInstance();
+      final cached=(prefs.getStringList('tajir_driver_owner_assignments_${user.id}')??<String>[]);
+      if(cached.isNotEmpty){final parsed=Map<String,dynamic>.from(jsonDecode(cached.first) as Map);assignment={'id':parsed['id'],'owner_profile_id':parsed['owner_profile_id']};}
+    }
+    if(assignment==null)throw Exception('No saved tractor-owner assignment is available. Connect once after your owner assigns a booking, then you can measure offline.');
     ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();
    }
    final record={'id':id,'user_id':user.id,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
@@ -3812,6 +3820,16 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
             .select('id,job_number,service_type,service_location,booked_for,status,total_charge,tractor_id,operator_id,farmer_name,farmer_phone')
             .eq('operator_id', uid).order('booked_for', ascending: false);
           primary = List<Map<String,dynamic>>.from(jobs);
+          try {
+            final assignedBookings = await db.from('tractor_owner_service_bookings')
+              .select('id,owner_profile_id,assigned_driver_profile_id')
+              .eq('assigned_driver_profile_id', uid).order('created_at', ascending: false);
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setStringList('tajir_driver_owner_assignments_${uid}',
+              List<Map<String,dynamic>>.from(assignedBookings).map(jsonEncode).toList());
+          } catch (_) {
+            // Keep the last known owner assignment for offline measurement capture.
+          }
           break;
         case 'mechanic':
           profile = await db.from('mechanic_profiles')
