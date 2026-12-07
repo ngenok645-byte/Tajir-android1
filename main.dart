@@ -3416,7 +3416,14 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final user=Supabase.instance.client.auth.currentUser;if(user==null)return;
    final prefs=await SharedPreferences.getInstance();final key='tajir_land_measurements_${user.id}';
    final rows=(prefs.getStringList(key)??<String>[]).map((v)=>jsonDecode(v) as Map<String,dynamic>).toList();var changed=false;
-   for(var i=0;i<rows.length;i++){if(rows[i]['sync_status']=='synced')continue;try{await Supabase.instance.client.from('land_measurements').upsert(rows[i]);rows[i]['sync_status']='synced';changed=true;}catch(_){}}
+   for(var i=0;i<rows.length;i++){if(rows[i]['sync_status']=='synced')continue;try{
+    final row=rows[i];
+    final shared=<String,dynamic>{'id':row['id'],'owner_profile_id':row['owner_profile_id'],'measured_by_user_id':row['measured_by_user_id'],'service_booking_id':row['service_booking_id'],'measurement_type':row['measurement_type'],'distance_m':row['distance_m'],'distance_km':row['distance_km'],'area_m2':row['area_m2'],'area_acres':row['area_acres'],'perimeter_m':row['perimeter_m'],'points':row['points'],'point_count':row['point_count'],'max_accuracy_m':row['max_accuracy_m'],'measured_at':row['measured_at']};
+    if(shared['owner_profile_id']!=null)await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);
+    final legacy=Map<String,dynamic>.from(row)..remove('owner_profile_id')..remove('measured_by_user_id')..remove('service_booking_id');
+    await Supabase.instance.client.from('land_measurements').upsert(legacy);
+    rows[i]['sync_status']='synced';changed=true;
+   }catch(_){}}
    if(changed)await prefs.setStringList(key,rows.map((v)=>jsonEncode(v)).toList());
   }catch(_){}
  }
@@ -3453,11 +3460,39 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final id='${user.id}_${DateTime.now().microsecondsSinceEpoch}';
    final coords=points.map((p)=>{'lat':p.latitude,'lng':p.longitude,'accuracy_m':p.accuracy,'time':p.timestamp.toUtc().toIso8601String()}).toList();
    final distance=routeDistance;
-   final record={'id':id,'user_id':user.id,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
+   String? ownerProfileId; String? serviceBookingId;
+   Map<String,dynamic>? ownProfile;
+   try { ownProfile=await Supabase.instance.client.from('tractor_owner_profiles').select('id').eq('profile_id',user.id).maybeSingle(); } catch (_) {}
+   if(ownProfile!=null){ownerProfileId=ownProfile['id'].toString();}
+   else{
+    final prefs=await SharedPreferences.getInstance();
+    ownerProfileId=prefs.getString('tajir_measurement_owner_profile_${user.id}');
+    if(ownerProfileId!=null && ownerProfileId!.isNotEmpty) {
+      // Cached owner profile permits an owner to record measurements without data.
+    } else {
+    Map<String,dynamic>? assignment;
+    try {
+      assignment=await Supabase.instance.client.from('tractor_owner_service_bookings').select('id,owner_profile_id').eq('assigned_driver_profile_id',user.id).order('created_at',ascending:false).limit(1).maybeSingle();
+    } catch (_) {}
+    if(assignment==null){
+      final prefs=await SharedPreferences.getInstance();
+      final cached=(prefs.getStringList('tajir_driver_owner_assignments_${user.id}')??<String>[]);
+      if(cached.isNotEmpty){final parsed=Map<String,dynamic>.from(jsonDecode(cached.first) as Map);assignment={'id':parsed['id'],'owner_profile_id':parsed['owner_profile_id']};}
+    }
+    if(assignment==null)throw Exception('No saved tractor-owner assignment is available. Connect once after your owner assigns a booking, then you can measure offline.');
+      ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();
+     }
+   }
+   final record={'id':id,'user_id':user.id,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
    final prefs=await SharedPreferences.getInstance(),key='tajir_land_measurements_${user.id}';
    final list=(prefs.getStringList(key)??<String>[]).map((v)=>jsonDecode(v) as Map<String,dynamic>).toList()..add(record);
    await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());
-   var synced=false;try{await Supabase.instance.client.from('land_measurements').upsert(record);synced=true;}catch(_){}
+   var synced=false;try{
+    final shared=<String,dynamic>{'id':record['id'],'owner_profile_id':record['owner_profile_id'],'measured_by_user_id':record['measured_by_user_id'],'service_booking_id':record['service_booking_id'],'measurement_type':record['measurement_type'],'distance_m':record['distance_m'],'distance_km':record['distance_km'],'area_m2':record['area_m2'],'area_acres':record['area_acres'],'perimeter_m':record['perimeter_m'],'points':record['points'],'point_count':record['point_count'],'max_accuracy_m':record['max_accuracy_m'],'measured_at':record['measured_at']};
+    await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);
+    final legacy=Map<String,dynamic>.from(record)..remove('owner_profile_id')..remove('measured_by_user_id')..remove('service_booking_id');
+    await Supabase.instance.client.from('land_measurements').upsert(legacy);synced=true;
+   }catch(_){}
    if(synced){record['sync_status']='synced';list[list.length-1]=record;await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());}
    if(!mounted)return;
    final summary=measurementType=='area'?'Area: ${acres.toStringAsFixed(3)} acres\\n${(areaM2/10000).toStringAsFixed(4)} hectares\\n${areaM2.toStringAsFixed(1)} m²\\nBoundary perimeter: ${perimeter.toStringAsFixed(1)} m':'Route distance: ${distance.toStringAsFixed(1)} m (${(distance/1000).toStringAsFixed(3)} km)';
@@ -3718,6 +3753,7 @@ class AccountRouter extends StatelessWidget {
         return RoleWorkspacePage(roleCode: entry.key, roleName: entry.value);
       }
     }
+    if (roleCodes.contains('supplier')) return const TajirSupplierPortalPage();
 
     // Accounts without an operational role may continue to the client portal.
     // This also preserves the client side of a multi-role account.
@@ -3742,6 +3778,170 @@ class AccountRouter extends StatelessWidget {
   );
 }
 
+
+class TajirSupplierPortalPage extends StatefulWidget {
+  const TajirSupplierPortalPage({super.key});
+  @override State<TajirSupplierPortalPage> createState() => _TajirSupplierPortalPageState();
+}
+
+class _TajirSupplierPortalPageState extends State<TajirSupplierPortalPage> {
+  final db = Supabase.instance.client;
+  final business = TextEditingController(), contact = TextEditingController();
+  final phone = TextEditingController(), location = TextEditingController();
+  final product = TextEditingController(), quantity = TextEditingController();
+  final unit = TextEditingController(text: 'kg'), price = TextEditingController(), notes = TextEditingController();
+  bool loading = true, saving = false;
+  String error = '';
+  Map<String,dynamic>? supplier;
+  List<Map<String,dynamic>> offers = [], purchases = [], supplierPayments = [];
+
+  @override void initState() { super.initState(); load(); }
+  @override void dispose() {
+    business.dispose(); contact.dispose(); phone.dispose(); location.dispose();
+    product.dispose(); quantity.dispose(); unit.dispose(); price.dispose(); notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    if (mounted) setState(() { loading = true; error = ''; });
+    try {
+      final uid = db.auth.currentUser!.id;
+      supplier = await db.from('suppliers').select('id,supplier_code,business_name,contact_name,phone,location,approval_status,is_active').eq('created_by', uid).maybeSingle();
+      if (supplier != null) {
+        business.text = (supplier!['business_name'] ?? '').toString();
+        contact.text = (supplier!['contact_name'] ?? '').toString();
+        phone.text = (supplier!['phone'] ?? '').toString();
+        location.text = (supplier!['location'] ?? '').toString();
+        final rows = await Future.wait<dynamic>([
+          db.from('supplier_product_offers').select('id,product_name,quantity,unit,proposed_price_per_unit,notes,status,created_at').eq('supplier_id', supplier!['id']).order('created_at', ascending: false),
+          db.from('purchases').select('id,purchase_number,purchase_date,status,invoice_total,payment_mode').eq('supplier_id', supplier!['id']).order('purchase_date', ascending: false),
+          db.from('supplier_payments').select('id,purchase_id,amount,status,method,payment_date,transaction_reference').eq('supplier_id', supplier!['id']).order('payment_date', ascending: false),
+        ]);
+        offers = List<Map<String,dynamic>>.from(rows[0]);
+        purchases = List<Map<String,dynamic>>.from(rows[1]);
+        supplierPayments = List<Map<String,dynamic>>.from(rows[2]);
+      } else {
+        final p = await db.from('profiles').select('display_name,phone').eq('id', uid).maybeSingle();
+        business.text = (p?['display_name'] ?? '').toString();
+        contact.text = business.text;
+        phone.text = (p?['phone'] ?? '').toString();
+        offers = []; purchases = []; supplierPayments = [];
+      }
+    } catch (e) { error = friendlyError(e); }
+    finally { if (mounted) setState(() => loading = false); }
+  }
+
+  Future<void> registerSupplier() async {
+    if (saving) return;
+    if (business.text.trim().length < 2 || contact.text.trim().length < 2 || phone.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter your business name, contact name and phone number.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await db.rpc('tajir_register_my_supplier', params: {
+        'p_business_name': business.text.trim(), 'p_contact_name': contact.text.trim(),
+        'p_phone': phone.text.trim(), 'p_location': location.text.trim().isEmpty ? null : location.text.trim(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Supplier application submitted for TAJIR review.')));
+      await load();
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
+    finally { if (mounted) setState(() => saving = false); }
+  }
+
+  Future<void> submitOffer() async {
+    if (supplier == null || saving) return;
+    final qty = double.tryParse(quantity.text.trim()), amount = double.tryParse(price.text.trim());
+    if (product.text.trim().length < 2 || qty == null || qty <= 0 || amount == null || amount < 0 || unit.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a product, positive quantity, unit and valid proposed price.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await db.from('supplier_product_offers').insert({
+        'supplier_id': supplier!['id'], 'product_name': product.text.trim(), 'quantity': qty,
+        'unit': unit.text.trim(), 'proposed_price_per_unit': amount,
+        'notes': notes.text.trim().isEmpty ? null : notes.text.trim(), 'status': 'pending',
+      });
+      product.clear(); quantity.clear(); price.clear(); notes.clear();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Product offer sent to TAJIR for review.')));
+      await load();
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
+    finally { if (mounted) setState(() => saving = false); }
+  }
+
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('My TAJIR Supplier Account'), actions: [IconButton(onPressed: loading ? null : load, icon: const Icon(Icons.refresh))]),
+    body: RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(16), children: [
+      const TajirDirectorContacts(),
+      const Text('SUPPLY PRODUCTS TO TAJIR', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 5),
+      const Text('Submit agricultural products and proposed prices directly to TAJIR. This is not the customer marketplace and does not give you Buyer access.'),
+      if (loading) const LinearProgressIndicator(),
+      if (error.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(error, style: const TextStyle(color: Colors.red))),
+      if (!loading && supplier == null) Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Register as a TAJIR supplier', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const Text('TAJIR reviews your supplier application before accepting product offers.'),
+        TextField(controller: business, decoration: const InputDecoration(labelText: 'Business / supplier name *')),
+        TextField(controller: contact, decoration: const InputDecoration(labelText: 'Contact person *')),
+        TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone number *')),
+        TextField(controller: location, decoration: const InputDecoration(labelText: 'Location / area')),
+        const SizedBox(height: 12),
+        SizedBox(width: double.infinity, child: FilledButton(onPressed: saving ? null : registerSupplier, child: Text(saving ? 'Submitting…' : 'Submit supplier application'))),
+      ]))),
+      if (supplier != null) ...[
+        Card(child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.storefront)),
+          title: Text((supplier!['business_name'] ?? 'Supplier').toString()),
+          subtitle: Text('Supplier code: ' + (supplier!['supplier_code'] ?? 'Pending').toString() + ' • Status: ' + (supplier!['approval_status'] ?? 'pending').toString()),
+          trailing: Icon(supplier!['approval_status'] == 'active' ? Icons.verified : Icons.hourglass_top, color: supplier!['approval_status'] == 'active' ? brandGreen : brandGold),
+        )),
+        if (supplier!['approval_status'] == 'active' && supplier!['is_active'] == true) ...[
+          const SizedBox(height: 12),
+          const Text('Offer products to TAJIR', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [
+            TextField(controller: product, decoration: const InputDecoration(labelText: 'Product name *')),
+            Row(children: [
+              Expanded(child: TextField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Quantity *'))),
+              const SizedBox(width: 8),
+              Expanded(child: TextField(controller: unit, decoration: const InputDecoration(labelText: 'Unit (kg, bags, tonnes) *'))),
+            ]),
+            TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Proposed price per unit (KES) *')),
+            TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Quality, grade or additional details')),
+            const SizedBox(height: 10),
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: saving ? null : submitOffer, icon: const Icon(Icons.send), label: Text(saving ? 'Sending…' : 'Submit offer to TAJIR'))),
+          ]))),
+        ] else
+          const Card(child: ListTile(leading: Icon(Icons.info_outline), title: Text('Awaiting TAJIR approval'), subtitle: Text('Your supplier application must be approved before you can submit product offers.'))),
+        const SizedBox(height: 16),
+        Text('My product offers (' + offers.length.toString() + ')', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        if (offers.isEmpty) const Text('No product offers submitted yet.'),
+        ...offers.map((o) => Card(child: ListTile(
+          leading: const Icon(Icons.inventory_2_outlined),
+          title: Text((o['product_name'] ?? 'Product').toString()),
+          subtitle: Text(o['quantity'].toString() + ' ' + o['unit'].toString() + ' • Proposed KES ' + o['proposed_price_per_unit'].toString() + ' per unit • ' + (o['status'] ?? 'pending').toString()),
+        ))),
+        const SizedBox(height: 18),
+        Text('TAJIR purchase and payment history (' + purchases.length.toString() + ')', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        if (purchases.isEmpty) const Text('No purchases have been recorded against your supplier account yet.'),
+        ...purchases.map((purchase) {
+          final purchaseId = purchase['id'].toString();
+          final related = supplierPayments.where((p) => (p['purchase_id'] ?? '').toString() == purchaseId).toList();
+          final paid = related.where((p) => p['status'] == 'verified').fold<double>(0, (sum, p) => sum + (double.tryParse((p['amount'] ?? 0).toString()) ?? 0));
+          final pending = related.where((p) => p['status'] == 'pending').fold<double>(0, (sum, p) => sum + (double.tryParse((p['amount'] ?? 0).toString()) ?? 0));
+          final total = double.tryParse((purchase['invoice_total'] ?? 0).toString()) ?? 0;
+          return Card(child: ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: Text((purchase['purchase_number'] ?? 'TAJIR purchase').toString()),
+            subtitle: Text('Date: ' + (purchase['purchase_date'] ?? '').toString() + ' • Status: ' + (purchase['status'] ?? '').toString() + '\nInvoice KES ' + total.toStringAsFixed(2) + ' • Verified paid KES ' + paid.toStringAsFixed(2) + ' • Pending KES ' + pending.toStringAsFixed(2) + ' • Balance KES ' + (total - paid).clamp(0, double.infinity).toStringAsFixed(2)),
+            isThreeLine: true,
+          ));
+        }),
+      ],
+    ])),
+  );
+}
+
 class RoleWorkspacePage extends StatefulWidget {
   final String roleCode;
   final String roleName;
@@ -3756,7 +3956,7 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
   bool loading = true, busy = false;
   String error = '';
   Map<String,dynamic>? profile;
-  List<Map<String,dynamic>> primary = [], secondary = [], requests = [];
+  List<Map<String,dynamic>> primary = [], secondary = [], requests = [], landMeasurements = [];
 
   @override void initState() { super.initState(); load(); WidgetsBinding.instance.addPostFrameCallback((_) => promptForTajirUpdate(context)); }
 
@@ -3773,6 +3973,11 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
             .select('id,full_name,company_name,phone,status,operating_mode')
             .eq('profile_id', uid).maybeSingle();
           if (profile != null) {
+            final profilePrefs = await SharedPreferences.getInstance();
+            await profilePrefs.setString('tajir_measurement_owner_profile_${uid}', profile!['id'].toString());
+            final measurementRows = await db.from('tractor_land_measurements').select('id,measured_by_user_id,service_booking_id,measurement_type,area_acres,area_m2,distance_m,perimeter_m,point_count,max_accuracy_m,measured_at')
+              .eq('owner_profile_id', profile!['id']).order('measured_at', ascending: false);
+            landMeasurements = List<Map<String,dynamic>>.from(measurementRows);
             final ownerId = profile!['id'].toString();
             final assets = await db.from('tractor_owner_assets')
               .select('id,tractor_id,verification_status,verified_at,created_at')
@@ -3789,6 +3994,16 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
             .select('id,job_number,service_type,service_location,booked_for,status,total_charge,tractor_id,operator_id,farmer_name,farmer_phone')
             .eq('operator_id', uid).order('booked_for', ascending: false);
           primary = List<Map<String,dynamic>>.from(jobs);
+          try {
+            final assignedBookings = await db.from('tractor_owner_service_bookings')
+              .select('id,owner_profile_id,assigned_driver_profile_id')
+              .eq('assigned_driver_profile_id', uid).order('created_at', ascending: false);
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setStringList('tajir_driver_owner_assignments_${uid}',
+              List<Map<String,dynamic>>.from(assignedBookings).map(jsonEncode).toList());
+          } catch (_) {
+            // Keep the last known owner assignment for offline measurement capture.
+          }
           break;
         case 'mechanic':
           profile = await db.from('mechanic_profiles')
@@ -3824,6 +4039,7 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
         'primary': primary,
         'secondary': secondary,
         'requests': requests,
+        'land_measurements': landMeasurements,
         'saved_at': DateTime.now().toUtc().toIso8601String(),
       });
     } catch (e) {
@@ -3833,6 +4049,7 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
         primary = List<Map<String,dynamic>>.from(cached['primary'] as List? ?? const []);
         secondary = List<Map<String,dynamic>>.from(cached['secondary'] as List? ?? const []);
         requests = List<Map<String,dynamic>>.from(cached['requests'] as List? ?? const []);
+        landMeasurements = List<Map<String,dynamic>>.from(cached['land_measurements'] as List? ?? const []);
         error = 'Offline mode: showing saved records. New changes will sync when connection returns.';
       } else {
         error = 'Could not load your workspace: ${friendlyError(e)}';
@@ -4126,9 +4343,9 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
       case 'tractor_owner':
         out.add(Padding(padding:const EdgeInsets.only(bottom:10),child:Align(alignment:Alignment.centerLeft,child:FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(appBar:AppBar(title:Text('TAJIR Land Measure')),body:TajirLandMeasurePage()))),icon:const Icon(Icons.square_foot),label:const Text('Measure farm land')))));
         if(!widget.adminPreview)out.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerPortalPage())),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirSupplierPortalPage())),
           icon: const Icon(Icons.storefront_outlined),
-          label: const Text('Open my Buyer / Seller account'),
+          label: const Text('Open my TAJIR Supplier account'),
         ))));
         if(!widget.adminPreview)out.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TractorOwnerServiceFleetPage())),
@@ -4176,6 +4393,14 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
           ),
         ));
         out.add(sectionTitle('My tractors', primary.length));
+        out.add(sectionTitle('Land measurements • owner and assigned drivers', landMeasurements.length));
+        if (landMeasurements.isEmpty) out.add(const Text('No land measurements have been saved for this tractor account yet.'));
+        for (final m in landMeasurements) {
+          final isArea = (m['measurement_type'] ?? 'area') == 'area';
+          final amount = isArea ? '${(m['area_acres'] as num? ?? 0).toStringAsFixed(3)} acres • ${((m['area_m2'] as num? ?? 0)).toStringAsFixed(1)} m²' : '${((m['distance_m'] as num? ?? 0)).toStringAsFixed(1)} metres';
+          final when = DateTime.tryParse((m['measured_at'] ?? '').toString())?.toLocal().toString().split('.').first ?? 'Date unavailable';
+          out.add(recordCard(isArea ? 'Farm area measurement' : 'Route distance measurement', '$amount • ${m['point_count'] ?? 0} GPS points • $when', trailing: 'By ${m['measured_by_user_id'] == uid ? 'Owner' : 'Driver'}'));
+        }
         out.add(Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
             appBar: AppBar(title: const Text('Repair and spare-parts marketplace')),
@@ -4209,6 +4434,14 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
             ),
           ]),
         )));
+        if (!widget.adminPreview) out.add(Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirSupplierPortalPage())),
+            icon: const Icon(Icons.storefront_outlined),
+            label: const Text('My TAJIR Supplier account'),
+          )),
+        ));
         out.add(sectionTitle('Assigned jobs • Start / Complete', primary.length));
         if (primary.isEmpty) out.add(const Text('No jobs are currently assigned to you.'));
         for (final r in primary) {
@@ -4353,9 +4586,8 @@ class _TractorOwnerServiceFleetPageState extends State<TractorOwnerServiceFleetP
     if (saving || widget.adminPreview) return;
     setState(() => saving = true);
     try {
-      await db.rpc('ensure_tractor_owner_customer_account');
       if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerPortalPage()));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirSupplierPortalPage()));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not link your TAJIR trading account: ${friendlyError(e)}')),
@@ -4502,9 +4734,9 @@ class _TractorOwnerServiceFleetPageState extends State<TractorOwnerServiceFleetP
         if(widget.adminPreview)const Card(child:ListTile(leading:Icon(Icons.admin_panel_settings,color:brandGreen),title:Text('TAJIR director preview'),subtitle:Text('This is the selected owner’s actual service-fleet data. Use Edit linked owner records to make audited changes. Owner-only actions are disabled in this preview.'))),
         if(!widget.adminPreview)Wrap(spacing:8,runSpacing:8,children:[
           FilledButton.icon(onPressed:saving?null:addTractor,icon:const Icon(Icons.add),label:const Text('Add tractor')),
-          OutlinedButton.icon(onPressed:saving?null:openTradingAccount,icon:saving?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.storefront_outlined),label:const Text('Open my TAJIR Trading account')),
+          OutlinedButton.icon(onPressed:saving?null:openTradingAccount,icon:saving?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.storefront_outlined),label:const Text('Open my TAJIR Supplier account')),
         ]),
-        if(!widget.adminPreview)const Padding(padding:EdgeInsets.only(top:6),child:Text('Your trading account starts with Buyer access. TAJIR must separately authorize Seller access before you can list products for sale.',style:TextStyle(fontSize:12,color:Colors.black54))),
+        if(!widget.adminPreview)const Padding(padding:EdgeInsets.only(top:6),child:Text('Use your supplier account to offer agricultural products directly to TAJIR. This is separate from the customer marketplace.',style:TextStyle(fontSize:12,color:Colors.black54))),
         const SizedBox(height:18),
         Text('Incoming service bookings (${bookings.length})',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
         if(bookings.isEmpty) const Text('No customer bookings have been assigned to your fleet yet.'),
@@ -4988,7 +5220,7 @@ class _DirectorMasterOversightPageState extends State<DirectorMasterOversightPag
   Map<String,dynamic> summary={};
   static const roles=<Map<String,String>>[
     {'code':'director','name':'TAJIR'},{'code':'buyer','name':'Buyer'},
-    {'code':'seller','name':'Seller'},{'code':'worker','name':'Worker'},
+    {'code':'seller','name':'Seller'},{'code':'supplier','name':'TAJIR Supplier'},{'code':'worker','name':'Worker'},
     {'code':'tractor_owner','name':'Tractor Owner'},{'code':'driver','name':'Driver'},
     {'code':'mechanic','name':'Mechanic'},{'code':'auto_spares_owner','name':'Auto-spares Owner'},
   ];
@@ -4996,6 +5228,7 @@ class _DirectorMasterOversightPageState extends State<DirectorMasterOversightPag
     'director':['sales','purchases','customer_payments','supplier_payments','inventory_balances','stock_movements'],
     'buyer':['sales_orders','marketplace_listing_offers','marketplace_purchase_requests','customer_product_requests','customer_custom_product_requests'],
     'seller':['marketplace_listings','marketplace_purchase_requests','customer_custom_product_requests'],
+    'supplier':['suppliers','supplier_product_offers','purchases','purchase_items','supplier_payments'],
     'worker':['staff_tasks','staff_activity_reports'],
     'tractor_owner':['tractor_service_jobs','tractor_repair_jobs'],
     'driver':['deliveries','tractor_service_jobs'],
@@ -5061,7 +5294,7 @@ class _DirectorMasterOversightPageState extends State<DirectorMasterOversightPag
     return 0;
   }
   int volume(String c)=>(tables[c]??[]).fold<int>(0,(n,t)=>n+(activity[t]??0));
-  IconData roleIcon(String c){switch(c){case 'director':return Icons.admin_panel_settings;case 'buyer':return Icons.shopping_cart;case 'seller':return Icons.storefront;case 'worker':return Icons.groups;case 'tractor_owner':return Icons.agriculture;case 'driver':return Icons.local_shipping;case 'mechanic':return Icons.handyman;default:return Icons.settings;}}
+  IconData roleIcon(String c){switch(c){case 'director':return Icons.admin_panel_settings;case 'buyer':return Icons.shopping_cart;case 'seller':return Icons.storefront;case 'supplier':return Icons.inventory_2_outlined;case 'worker':return Icons.groups;case 'tractor_owner':return Icons.agriculture;case 'driver':return Icons.local_shipping;case 'mechanic':return Icons.handyman;default:return Icons.settings;}}
   Future<void> inspectAccount(Map<String,dynamic> a) async {
     final uid=db.auth.currentUser?.id;
     if(uid==null){
@@ -9247,7 +9480,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
   double revenue = 0, costOfGoods = 0, purchaseCostsTotal = 0, purchaseTotal = 0, customerReceipts = 0, pendingCustomerReceipts = 0, supplierPayments = 0, pendingSupplierPayments = 0, outstandingSupplierBalance = 0, outstandingBalance = 0;
   bool isDirector = false, isAccountant = false;
   Map<String,double> salesByPaymentMode = {}, verifiedReceiptsByMethod = {}, pendingReceiptsByMethod = {};
-  List<Map<String,dynamic>> salesRows = [], purchaseCostRows = [], purchaseRows = [], customerPaymentRows = [], pendingCustomerPaymentRows = [], supplierPaymentRows = [], pendingSupplierPaymentRows = [], supplierPurchaseRows = [], supplierRows = [];
+  List<Map<String,dynamic>> salesRows = [], purchaseCostRows = [], purchaseRows = [], customerPaymentRows = [], pendingCustomerPaymentRows = [], supplierPaymentRows = [], pendingSupplierPaymentRows = [], supplierPurchaseRows = [], supplierRows = [], supplierOffers = [];
   double numVal(dynamic v) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0;
   DateTime? get startDate {
     final now = DateTime.now();
@@ -9280,6 +9513,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
         db.from('supplier_payments').select('id,purchase_id,supplier_id,amount,status,method,payment_date,transaction_reference,notes,recorded_by,verified_by,recorder:profiles!supplier_payments_recorded_by_fkey(display_name),verifier:profiles!supplier_payments_verified_by_fkey(display_name),supplier:suppliers(business_name),purchase:purchases(purchase_number)').order('payment_date',ascending:false),
         db.from('supplier_purchase_payment_summary').select('*').order('purchase_date',ascending:false),
         db.from('suppliers').select('id,business_name,approval_status,is_active,contact_name,phone,created_at').order('created_at',ascending:false),
+        if (directorAccess) db.from('supplier_product_offers').select('id,supplier_id,product_name,quantity,unit,proposed_price_per_unit,notes,status,created_at,supplier:suppliers(business_name,contact_name,phone)').order('created_at',ascending:false) else Future.value(const <Map<String,dynamic>>[]),
       ]);
       final sr = List<Map<String,dynamic>>.from(data[0]).where((r)=>within(r['sale_date'])).toList();
       final pcr = List<Map<String,dynamic>>.from(data[1]).where((r)=>within(r['incurred_at'])).toList();
@@ -9306,6 +9540,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
       final pendingSpr = allSupplierPayments.where((r)=>r['status']=='pending').toList();
       final supplierPurchases = List<Map<String,dynamic>>.from(data[5]);
       final supplierRecords = List<Map<String,dynamic>>.from(data[6]);
+      final supplierOfferRecords = List<Map<String,dynamic>>.from(data[7]);
       double rev=0,cogs=0,buy=0;
       for(final row in sr) {
         rev += numVal(row['total_amount']);
@@ -9318,7 +9553,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
       }
       if(!mounted)return;
       setState(() {
-        salesRows=sr; purchaseCostRows=pcr; purchaseRows=pr; customerPaymentRows=cr; pendingCustomerPaymentRows=pendingCr; supplierPaymentRows=spr; pendingSupplierPaymentRows=pendingSpr; supplierPurchaseRows=supplierPurchases; supplierRows=supplierRecords; isDirector=directorAccess; isAccountant=accountantAccess;
+        salesRows=sr; purchaseCostRows=pcr; purchaseRows=pr; customerPaymentRows=cr; pendingCustomerPaymentRows=pendingCr; supplierPaymentRows=spr; pendingSupplierPaymentRows=pendingSpr; supplierPurchaseRows=supplierPurchases; supplierRows=supplierRecords; supplierOffers=supplierOfferRecords; isDirector=directorAccess; isAccountant=accountantAccess;
         revenue=rev; costOfGoods=cogs; purchaseCostsTotal=pcr.fold(0.0,(v,r)=>v+numVal(r['amount']));
         purchaseTotal=buy; customerReceipts=cr.fold(0.0,(v,r)=>v+numVal(r['amount']));
         pendingCustomerReceipts=pendingCr.fold(0.0,(v,r)=>v+numVal(r['amount']));
@@ -9657,6 +9892,47 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
     ]);
   }
 
+
+  Future<void> reviewSupplierOffer(Map<String,dynamic> offer, String nextStatus) async {
+    if (!isDirector || loading) return;
+    try {
+      await Supabase.instance.client.from('supplier_product_offers').update({
+        'status': nextStatus,
+        'reviewed_by': Supabase.instance.client.auth.currentUser!.id,
+        'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', offer['id']);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Supplier offer ' + nextStatus + '.')));
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    }
+  }
+
+  Widget supplierProductOffersSection() {
+    if (!isDirector) return const SizedBox.shrink();
+    final pending = supplierOffers.where((r) => r['status'] == 'pending').toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Divider(height: 24),
+      const Text('Product offers from TAJIR suppliers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      if (pending.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No supplier product offers are awaiting review.')),
+      ...pending.map((offer) {
+        final supplier = (offer['supplier'] as Map?)?.cast<String,dynamic>() ?? {};
+        final notes = (offer['notes'] ?? '').toString();
+        return Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.inventory_2_outlined),
+            title: Text((offer['product_name'] ?? 'Product').toString()),
+            subtitle: Text((supplier['business_name'] ?? 'Supplier').toString() + ' • ' + (supplier['contact_name'] ?? '').toString() + ' • ' + (supplier['phone'] ?? '').toString())),
+          Text(offer['quantity'].toString() + ' ' + offer['unit'].toString() + ' • Proposed price KES ' + numVal(offer['proposed_price_per_unit']).toStringAsFixed(2) + ' per unit'),
+          if (notes.isNotEmpty) Text('Details: ' + notes),
+          Wrap(spacing: 8, children: [
+            FilledButton.tonal(onPressed: loading ? null : () => reviewSupplierOffer(offer, 'accepted'), child: const Text('Accept offer')),
+            TextButton(onPressed: loading ? null : () => reviewSupplierOffer(offer, 'declined'), child: const Text('Decline')),
+          ]),
+        ])));
+      }),
+    ]);
+  }
+
   String _paymentPerson(dynamic value) {
     if (value is Map && value['display_name'] != null) return value['display_name'].toString();
     return 'Not recorded';
@@ -9761,6 +10037,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
       paymentAuditSection('Verified customer payments',customerPaymentRows,dateField:'received_at',nameField:'payment_number',referenceField:'provider_reference'),
       pendingPaymentsSection(),
       pendingSupplierApprovalsSection(),
+      supplierProductOffersSection(),
       supplierPurchaseSection(),
       pendingSupplierPaymentsSection(),
       paymentAuditSection('Verified supplier payments',supplierPaymentRows,dateField:'payment_date',nameField:'transaction_reference',referenceField:'transaction_reference'),
