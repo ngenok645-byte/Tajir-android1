@@ -9456,7 +9456,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
   double revenue = 0, costOfGoods = 0, purchaseCostsTotal = 0, purchaseTotal = 0, customerReceipts = 0, pendingCustomerReceipts = 0, supplierPayments = 0, pendingSupplierPayments = 0, outstandingSupplierBalance = 0, outstandingBalance = 0;
   bool isDirector = false, isAccountant = false;
   Map<String,double> salesByPaymentMode = {}, verifiedReceiptsByMethod = {}, pendingReceiptsByMethod = {};
-  List<Map<String,dynamic>> salesRows = [], purchaseCostRows = [], purchaseRows = [], customerPaymentRows = [], pendingCustomerPaymentRows = [], supplierPaymentRows = [], pendingSupplierPaymentRows = [], supplierPurchaseRows = [], supplierRows = [];
+  List<Map<String,dynamic>> salesRows = [], purchaseCostRows = [], purchaseRows = [], customerPaymentRows = [], pendingCustomerPaymentRows = [], supplierPaymentRows = [], pendingSupplierPaymentRows = [], supplierPurchaseRows = [], supplierRows = [], supplierOffers = [];
   double numVal(dynamic v) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0;
   DateTime? get startDate {
     final now = DateTime.now();
@@ -9489,6 +9489,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
         db.from('supplier_payments').select('id,purchase_id,supplier_id,amount,status,method,payment_date,transaction_reference,notes,recorded_by,verified_by,recorder:profiles!supplier_payments_recorded_by_fkey(display_name),verifier:profiles!supplier_payments_verified_by_fkey(display_name),supplier:suppliers(business_name),purchase:purchases(purchase_number)').order('payment_date',ascending:false),
         db.from('supplier_purchase_payment_summary').select('*').order('purchase_date',ascending:false),
         db.from('suppliers').select('id,business_name,approval_status,is_active,contact_name,phone,created_at').order('created_at',ascending:false),
+        if (directorAccess) db.from('supplier_product_offers').select('id,supplier_id,product_name,quantity,unit,proposed_price_per_unit,notes,status,created_at,supplier:suppliers(business_name,contact_name,phone)').order('created_at',ascending:false) else Future.value(const <Map<String,dynamic>>[]),
       ]);
       final sr = List<Map<String,dynamic>>.from(data[0]).where((r)=>within(r['sale_date'])).toList();
       final pcr = List<Map<String,dynamic>>.from(data[1]).where((r)=>within(r['incurred_at'])).toList();
@@ -9515,6 +9516,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
       final pendingSpr = allSupplierPayments.where((r)=>r['status']=='pending').toList();
       final supplierPurchases = List<Map<String,dynamic>>.from(data[5]);
       final supplierRecords = List<Map<String,dynamic>>.from(data[6]);
+      final supplierOfferRecords = List<Map<String,dynamic>>.from(data[7]);
       double rev=0,cogs=0,buy=0;
       for(final row in sr) {
         rev += numVal(row['total_amount']);
@@ -9527,7 +9529,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
       }
       if(!mounted)return;
       setState(() {
-        salesRows=sr; purchaseCostRows=pcr; purchaseRows=pr; customerPaymentRows=cr; pendingCustomerPaymentRows=pendingCr; supplierPaymentRows=spr; pendingSupplierPaymentRows=pendingSpr; supplierPurchaseRows=supplierPurchases; supplierRows=supplierRecords; isDirector=directorAccess; isAccountant=accountantAccess;
+        salesRows=sr; purchaseCostRows=pcr; purchaseRows=pr; customerPaymentRows=cr; pendingCustomerPaymentRows=pendingCr; supplierPaymentRows=spr; pendingSupplierPaymentRows=pendingSpr; supplierPurchaseRows=supplierPurchases; supplierRows=supplierRecords; supplierOffers=supplierOfferRecords; isDirector=directorAccess; isAccountant=accountantAccess;
         revenue=rev; costOfGoods=cogs; purchaseCostsTotal=pcr.fold(0.0,(v,r)=>v+numVal(r['amount']));
         purchaseTotal=buy; customerReceipts=cr.fold(0.0,(v,r)=>v+numVal(r['amount']));
         pendingCustomerReceipts=pendingCr.fold(0.0,(v,r)=>v+numVal(r['amount']));
@@ -9866,6 +9868,47 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
     ]);
   }
 
+
+  Future<void> reviewSupplierOffer(Map<String,dynamic> offer, String nextStatus) async {
+    if (!isDirector || loading) return;
+    try {
+      await Supabase.instance.client.from('supplier_product_offers').update({
+        'status': nextStatus,
+        'reviewed_by': Supabase.instance.client.auth.currentUser!.id,
+        'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', offer['id']);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Supplier offer ' + nextStatus + '.')));
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+    }
+  }
+
+  Widget supplierProductOffersSection() {
+    if (!isDirector) return const SizedBox.shrink();
+    final pending = supplierOffers.where((r) => r['status'] == 'pending').toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Divider(height: 24),
+      const Text('Product offers from TAJIR suppliers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      if (pending.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No supplier product offers are awaiting review.')),
+      ...pending.map((offer) {
+        final supplier = (offer['supplier'] as Map?)?.cast<String,dynamic>() ?? {};
+        final notes = (offer['notes'] ?? '').toString();
+        return Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.inventory_2_outlined),
+            title: Text((offer['product_name'] ?? 'Product').toString()),
+            subtitle: Text((supplier['business_name'] ?? 'Supplier').toString() + ' • ' + (supplier['contact_name'] ?? '').toString() + ' • ' + (supplier['phone'] ?? '').toString())),
+          Text(offer['quantity'].toString() + ' ' + offer['unit'].toString() + ' • Proposed price KES ' + numVal(offer['proposed_price_per_unit']).toStringAsFixed(2) + ' per unit'),
+          if (notes.isNotEmpty) Text('Details: ' + notes),
+          Wrap(spacing: 8, children: [
+            FilledButton.tonal(onPressed: loading ? null : () => reviewSupplierOffer(offer, 'accepted'), child: const Text('Accept offer')),
+            TextButton(onPressed: loading ? null : () => reviewSupplierOffer(offer, 'declined'), child: const Text('Decline')),
+          ]),
+        ])));
+      }),
+    ]);
+  }
+
   String _paymentPerson(dynamic value) {
     if (value is Map && value['display_name'] != null) return value['display_name'].toString();
     return 'Not recorded';
@@ -9970,6 +10013,7 @@ class _FinancialRecordsPageState extends State<FinancialRecordsPage> {
       paymentAuditSection('Verified customer payments',customerPaymentRows,dateField:'received_at',nameField:'payment_number',referenceField:'provider_reference'),
       pendingPaymentsSection(),
       pendingSupplierApprovalsSection(),
+      supplierProductOffersSection(),
       supplierPurchaseSection(),
       pendingSupplierPaymentsSection(),
       paymentAuditSection('Verified supplier payments',supplierPaymentRows,dateField:'payment_date',nameField:'transaction_reference',referenceField:'transaction_reference'),
