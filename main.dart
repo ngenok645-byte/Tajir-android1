@@ -3777,6 +3777,148 @@ class AccountRouter extends StatelessWidget {
   );
 }
 
+
+class TajirSupplierPortalPage extends StatefulWidget {
+  const TajirSupplierPortalPage({super.key});
+  @override State<TajirSupplierPortalPage> createState() => _TajirSupplierPortalPageState();
+}
+
+class _TajirSupplierPortalPageState extends State<TajirSupplierPortalPage> {
+  final db = Supabase.instance.client;
+  final business = TextEditingController(), contact = TextEditingController();
+  final phone = TextEditingController(), location = TextEditingController();
+  final product = TextEditingController(), quantity = TextEditingController();
+  final unit = TextEditingController(text: 'kg'), price = TextEditingController(), notes = TextEditingController();
+  bool loading = true, saving = false;
+  String error = '';
+  Map<String,dynamic>? supplier;
+  List<Map<String,dynamic>> offers = [];
+
+  @override void initState() { super.initState(); load(); }
+  @override void dispose() {
+    business.dispose(); contact.dispose(); phone.dispose(); location.dispose();
+    product.dispose(); quantity.dispose(); unit.dispose(); price.dispose(); notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    if (mounted) setState(() { loading = true; error = ''; });
+    try {
+      final uid = db.auth.currentUser!.id;
+      supplier = await db.from('suppliers').select('id,supplier_code,business_name,contact_name,phone,location,approval_status,is_active').eq('created_by', uid).maybeSingle();
+      if (supplier != null) {
+        business.text = (supplier!['business_name'] ?? '').toString();
+        contact.text = (supplier!['contact_name'] ?? '').toString();
+        phone.text = (supplier!['phone'] ?? '').toString();
+        location.text = (supplier!['location'] ?? '').toString();
+        final rows = await db.from('supplier_product_offers').select('id,product_name,quantity,unit,proposed_price_per_unit,notes,status,created_at').eq('supplier_id', supplier!['id']).order('created_at', ascending: false);
+        offers = List<Map<String,dynamic>>.from(rows);
+      } else {
+        final p = await db.from('profiles').select('display_name,phone').eq('id', uid).maybeSingle();
+        business.text = (p?['display_name'] ?? '').toString();
+        contact.text = business.text;
+        phone.text = (p?['phone'] ?? '').toString();
+        offers = [];
+      }
+    } catch (e) { error = friendlyError(e); }
+    finally { if (mounted) setState(() => loading = false); }
+  }
+
+  Future<void> registerSupplier() async {
+    if (saving) return;
+    if (business.text.trim().length < 2 || contact.text.trim().length < 2 || phone.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter your business name, contact name and phone number.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await db.rpc('tajir_register_my_supplier', params: {
+        'p_business_name': business.text.trim(), 'p_contact_name': contact.text.trim(),
+        'p_phone': phone.text.trim(), 'p_location': location.text.trim().isEmpty ? null : location.text.trim(),
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Supplier application submitted for TAJIR review.')));
+      await load();
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
+    finally { if (mounted) setState(() => saving = false); }
+  }
+
+  Future<void> submitOffer() async {
+    if (supplier == null || saving) return;
+    final qty = double.tryParse(quantity.text.trim()), amount = double.tryParse(price.text.trim());
+    if (product.text.trim().length < 2 || qty == null || qty <= 0 || amount == null || amount < 0 || unit.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a product, positive quantity, unit and valid proposed price.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await db.from('supplier_product_offers').insert({
+        'supplier_id': supplier!['id'], 'product_name': product.text.trim(), 'quantity': qty,
+        'unit': unit.text.trim(), 'proposed_price_per_unit': amount,
+        'notes': notes.text.trim().isEmpty ? null : notes.text.trim(), 'status': 'pending',
+      });
+      product.clear(); quantity.clear(); price.clear(); notes.clear();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Product offer sent to TAJIR for review.')));
+      await load();
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
+    finally { if (mounted) setState(() => saving = false); }
+  }
+
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('My TAJIR Supplier Account'), actions: [IconButton(onPressed: loading ? null : load, icon: const Icon(Icons.refresh))]),
+    body: RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(16), children: [
+      const TajirDirectorContacts(),
+      const Text('SUPPLY PRODUCTS TO TAJIR', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 5),
+      const Text('Submit agricultural products and proposed prices directly to TAJIR. This is not the customer marketplace and does not give you Buyer access.'),
+      if (loading) const LinearProgressIndicator(),
+      if (error.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(error, style: const TextStyle(color: Colors.red))),
+      if (!loading && supplier == null) Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Register as a TAJIR supplier', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const Text('TAJIR reviews your supplier application before accepting product offers.'),
+        TextField(controller: business, decoration: const InputDecoration(labelText: 'Business / supplier name *')),
+        TextField(controller: contact, decoration: const InputDecoration(labelText: 'Contact person *')),
+        TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone number *')),
+        TextField(controller: location, decoration: const InputDecoration(labelText: 'Location / area')),
+        const SizedBox(height: 12),
+        SizedBox(width: double.infinity, child: FilledButton(onPressed: saving ? null : registerSupplier, child: Text(saving ? 'Submitting…' : 'Submit supplier application'))),
+      ]))),
+      if (supplier != null) ...[
+        Card(child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.storefront)),
+          title: Text((supplier!['business_name'] ?? 'Supplier').toString()),
+          subtitle: Text('Supplier code: ' + (supplier!['supplier_code'] ?? 'Pending').toString() + ' • Status: ' + (supplier!['approval_status'] ?? 'pending').toString()),
+          trailing: Icon(supplier!['approval_status'] == 'active' ? Icons.verified : Icons.hourglass_top, color: supplier!['approval_status'] == 'active' ? brandGreen : brandGold),
+        )),
+        if (supplier!['approval_status'] == 'active' && supplier!['is_active'] == true) ...[
+          const SizedBox(height: 12),
+          const Text('Offer products to TAJIR', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(children: [
+            TextField(controller: product, decoration: const InputDecoration(labelText: 'Product name *')),
+            Row(children: [
+              Expanded(child: TextField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Quantity *'))),
+              const SizedBox(width: 8),
+              Expanded(child: TextField(controller: unit, decoration: const InputDecoration(labelText: 'Unit (kg, bags, tonnes) *'))),
+            ]),
+            TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Proposed price per unit (KES) *')),
+            TextField(controller: notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Quality, grade or additional details')),
+            const SizedBox(height: 10),
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: saving ? null : submitOffer, icon: const Icon(Icons.send), label: Text(saving ? 'Sending…' : 'Submit offer to TAJIR'))),
+          ]))),
+        ] else
+          const Card(child: ListTile(leading: Icon(Icons.info_outline), title: Text('Awaiting TAJIR approval'), subtitle: Text('Your supplier application must be approved before you can submit product offers.'))),
+        const SizedBox(height: 16),
+        Text('My product offers (' + offers.length.toString() + ')', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        if (offers.isEmpty) const Text('No product offers submitted yet.'),
+        ...offers.map((o) => Card(child: ListTile(
+          leading: const Icon(Icons.inventory_2_outlined),
+          title: Text((o['product_name'] ?? 'Product').toString()),
+          subtitle: Text(o['quantity'].toString() + ' ' + o['unit'].toString() + ' • Proposed KES ' + o['proposed_price_per_unit'].toString() + ' per unit • ' + (o['status'] ?? 'pending').toString()),
+        ))),
+      ],
+    ])),
+  );
+}
+
 class RoleWorkspacePage extends StatefulWidget {
   final String roleCode;
   final String roleName;
@@ -4178,9 +4320,9 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
       case 'tractor_owner':
         out.add(Padding(padding:const EdgeInsets.only(bottom:10),child:Align(alignment:Alignment.centerLeft,child:FilledButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(appBar:AppBar(title:Text('TAJIR Land Measure')),body:TajirLandMeasurePage()))),icon:const Icon(Icons.square_foot),label:const Text('Measure farm land')))));
         if(!widget.adminPreview)out.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerPortalPage())),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirSupplierPortalPage())),
           icon: const Icon(Icons.storefront_outlined),
-          label: const Text('Open my Buyer / Seller account'),
+          label: const Text('Open my TAJIR Supplier account'),
         ))));
         if(!widget.adminPreview)out.add(Padding(padding: const EdgeInsets.only(bottom: 10), child: Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TractorOwnerServiceFleetPage())),
@@ -4269,6 +4411,14 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
             ),
           ]),
         )));
+        if (!widget.adminPreview) out.add(Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirSupplierPortalPage())),
+            icon: const Icon(Icons.storefront_outlined),
+            label: const Text('My TAJIR Supplier account'),
+          )),
+        ));
         out.add(sectionTitle('Assigned jobs • Start / Complete', primary.length));
         if (primary.isEmpty) out.add(const Text('No jobs are currently assigned to you.'));
         for (final r in primary) {
@@ -4413,9 +4563,8 @@ class _TractorOwnerServiceFleetPageState extends State<TractorOwnerServiceFleetP
     if (saving || widget.adminPreview) return;
     setState(() => saving = true);
     try {
-      await db.rpc('ensure_tractor_owner_customer_account');
       if (!mounted) return;
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerPortalPage()));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirSupplierPortalPage()));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not link your TAJIR trading account: ${friendlyError(e)}')),
@@ -4562,9 +4711,9 @@ class _TractorOwnerServiceFleetPageState extends State<TractorOwnerServiceFleetP
         if(widget.adminPreview)const Card(child:ListTile(leading:Icon(Icons.admin_panel_settings,color:brandGreen),title:Text('TAJIR director preview'),subtitle:Text('This is the selected owner’s actual service-fleet data. Use Edit linked owner records to make audited changes. Owner-only actions are disabled in this preview.'))),
         if(!widget.adminPreview)Wrap(spacing:8,runSpacing:8,children:[
           FilledButton.icon(onPressed:saving?null:addTractor,icon:const Icon(Icons.add),label:const Text('Add tractor')),
-          OutlinedButton.icon(onPressed:saving?null:openTradingAccount,icon:saving?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.storefront_outlined),label:const Text('Open my TAJIR Trading account')),
+          OutlinedButton.icon(onPressed:saving?null:openTradingAccount,icon:saving?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.storefront_outlined),label:const Text('Open my TAJIR Supplier account')),
         ]),
-        if(!widget.adminPreview)const Padding(padding:EdgeInsets.only(top:6),child:Text('Your trading account starts with Buyer access. TAJIR must separately authorize Seller access before you can list products for sale.',style:TextStyle(fontSize:12,color:Colors.black54))),
+        if(!widget.adminPreview)const Padding(padding:EdgeInsets.only(top:6),child:Text('Use your supplier account to offer agricultural products directly to TAJIR. This is separate from the customer marketplace.',style:TextStyle(fontSize:12,color:Colors.black54))),
         const SizedBox(height:18),
         Text('Incoming service bookings (${bookings.length})',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
         if(bookings.isEmpty) const Text('No customer bookings have been assigned to your fleet yet.'),
