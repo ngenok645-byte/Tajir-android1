@@ -128,12 +128,18 @@ begin
   select id into v_supplier_role_id
   from public.app_roles where code = 'supplier' limit 1;
 
-  if v_supplier_role_id is not null and not exists (
-    select 1 from public.user_role_assignments
-    where user_id = v_uid and role_id = v_supplier_role_id and is_active = true
-  ) then
-    insert into public.user_role_assignments(user_id, role_id, is_active)
-    values (v_uid, v_supplier_role_id, true);
+  if v_supplier_role_id is not null then
+    update public.user_role_assignments
+    set is_active = true
+    where user_id = v_uid and role_id = v_supplier_role_id and is_active = false;
+
+    if not exists (
+      select 1 from public.user_role_assignments
+      where user_id = v_uid and role_id = v_supplier_role_id
+    ) then
+      insert into public.user_role_assignments(user_id, role_id, is_active)
+      values (v_uid, v_supplier_role_id, true);
+    end if;
   end if;
 
   return jsonb_build_object(
