@@ -45,9 +45,10 @@ Deno.serve(async (req: Request) => {
       : [];
 
     if (!allowedRoles.has(roleCode)) return json({ error: "Choose a supported service-provider account." }, 400);
-    if (fullName.length < 2 || fullName.length > 120) return json({ error: "Enter your full name." }, 400);
+    if (fullName.length < 2 || fullName.length > 120) return json({ error: "Enter your full name exactly as printed on your National ID." }, 400);
     if (!/^[0-9]{7,8}$/.test(nationalId)) return json({ error: "Enter a valid Kenyan National ID number (7 or 8 digits)." }, 400);
     if (nationalIdFullName.length < 2 || nationalIdFullName.length > 120) return json({ error: "Enter the full name exactly as printed on your National ID." }, 400);
+    if (fullName.toLocaleLowerCase() !== nationalIdFullName.toLocaleLowerCase()) return json({ error: "Your TAJIR full name must match the full name printed on your National ID." }, 400);
     if (!phone) return json({ error: "Enter a valid Kenyan phone number." }, 400);
     if (!/^\d{4}$/.test(pin)) return json({ error: "PIN must contain exactly four digits." }, 400);
     if (["mechanic", "auto_spares_owner"].includes(roleCode) && (businessName.length < 2 || businessName.length > 120)) {
@@ -126,7 +127,7 @@ Deno.serve(async (req: Request) => {
         full_name: fullName,
         phone,
         company_name: businessName || null,
-        status: "pending",
+        status: "active",
       });
       if (error) throw error;
     } else if (roleCode === "mechanic") {
@@ -136,7 +137,7 @@ Deno.serve(async (req: Request) => {
         phone,
         location,
         services,
-        status: "pending",
+        status: "active",
       });
       if (error) throw error;
     } else if (roleCode === "auto_spares_owner") {
@@ -145,7 +146,7 @@ Deno.serve(async (req: Request) => {
         shop_name: businessName,
         phone,
         location,
-        status: "pending",
+        status: "active",
       });
       if (error) throw error;
     }
@@ -153,7 +154,7 @@ Deno.serve(async (req: Request) => {
     return json({
       success: true,
       role: roleCode,
-      verification_required: roleCode !== "driver" && roleCode !== "worker",
+      verification_required: false,
     });
   } catch (error) {
     if (createdUserId && db) {
