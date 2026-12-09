@@ -137,7 +137,7 @@ Deno.serve(async (req: Request) => {
         phone,
         location,
         services,
-        status: "pending",
+        status: "active",
       });
       if (error) throw error;
     } else if (roleCode === "auto_spares_owner") {
@@ -146,7 +146,7 @@ Deno.serve(async (req: Request) => {
         shop_name: businessName,
         phone,
         location,
-        status: "pending",
+        status: "active",
       });
       if (error) throw error;
     }
