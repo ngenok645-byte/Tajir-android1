@@ -70,6 +70,24 @@ checks = {
         and "downloadAndInstall" in app
         and "signed" in app
     ),
+    "secure local PIN storage is wired to staff, provider and customer sign-in": (
+        "FlutterSecureStorage" in app
+        and "cacheTajirLocalUnlockPin(pin.text)" in app
+        and "cacheTajirLocalUnlockPin(customerPin)" in app
+        and "readTajirLocalUnlockPin" in app
+    ),
+    "background and idle locking preserves the Supabase session": (
+        "AppLifecycleState.paused" in app
+        and "await _lockIfConfigured()" in app
+        and "await Supabase.instance.client.auth.signOut()" not in app[
+            app.find("class _TajirSessionGuardState"):app.find("class AuthGate")
+        ]
+    ),
+    "provider registration activates ordinary roles without director approval": (
+        "verification_required: false" in provider
+        and 'status: "active"' in provider
+        and "register_tajir_provider_identity" in provider
+    ),
     "receipt generation remains present": (
         "showTajirReceipt" in app and "receiptNumber" in app
     ),
