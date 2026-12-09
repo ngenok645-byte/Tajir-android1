@@ -5,11 +5,22 @@ import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:math' as math;
 import 'dart:async';
 
+
+const FlutterSecureStorage _tajirSecureStorage = FlutterSecureStorage();
+const String _tajirLocalUnlockPinKey = 'tajir_local_unlock_pin_v1';
+Future<void> cacheTajirLocalUnlockPin(String pin) async {
+  if (!RegExp(r'^\d{4}$').hasMatch(pin)) return;
+  try { await _tajirSecureStorage.write(key: _tajirLocalUnlockPinKey, value: pin); } catch (_) {}
+}
+Future<String?> readTajirLocalUnlockPin() async {
+  try { return await _tajirSecureStorage.read(key: _tajirLocalUnlockPinKey); } catch (_) { return null; }
+}
 
 const String tajirSupabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const String tajirSupabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -1054,16 +1065,23 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   Timer? _idleTimer;
   DateTime _lastActivity = DateTime.now();
   StreamSubscription<AuthState>? _authSubscription;
+  final TextEditingController _unlockPin = TextEditingController();
+  bool _locked = false;
+  String? _unlockError;
+  int _failedUnlockAttempts = 0;
+  DateTime? _unlockBlockedUntil;
 
   @override void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (tajirBackendConfigured) {
+      _initialiseLocalLock();
       final auth = Supabase.instance.client.auth;
       if (auth.currentSession != null) _armTimer();
       _authSubscription = auth.onAuthStateChange.listen((state) {
         if (state.session == null) {
           _idleTimer?.cancel();
+          if (mounted && _locked) setState(() => _locked = false);
         } else {
           _lastActivity = DateTime.now();
           _armTimer();
@@ -1071,6 +1089,77 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
       });
     }
   }
+
+  Future<void> _initialiseLocalLock() async {
+    final session = Supabase.instance.client.auth.currentSession;
+    final savedPin = await readTajirLocalUnlockPin();
+    if (!mounted) return;
+    setState(() => _locked = session != null && savedPin != null && RegExp(r'^\d{4}$').hasMatch(savedPin));
+    if (!_locked && session != null) _armTimer();
+  }
+
+  Future<void> _lockIfConfigured() async {
+    if (!tajirBackendConfigured || Supabase.instance.client.auth.currentSession == null) return;
+    final savedPin = await readTajirLocalUnlockPin();
+    if (!mounted || savedPin == null) return;
+    _idleTimer?.cancel();
+    setState(() { _locked = true; _unlockError = null; _unlockPin.clear(); });
+  }
+
+  Future<void> _unlockLocally() async {
+    if (_unlockBlockedUntil != null && DateTime.now().isBefore(_unlockBlockedUntil!)) {
+      setState(() => _unlockError = 'Too many incorrect PIN attempts. Wait 30 seconds and try again.');
+      return;
+    }
+    final savedPin = await readTajirLocalUnlockPin();
+    if (savedPin == null) {
+      setState(() => _unlockError = 'Offline PIN is not set. Connect to the internet and sign in once.');
+      return;
+    }
+    if (_unlockPin.text == savedPin) {
+      setState(() {
+        _locked = false; _unlockError = null; _unlockPin.clear();
+        _failedUnlockAttempts = 0; _unlockBlockedUntil = null;
+      });
+      _lastActivity = DateTime.now();
+      _armTimer();
+      return;
+    }
+    _failedUnlockAttempts++;
+    if (_failedUnlockAttempts >= 3) {
+      _failedUnlockAttempts = 0;
+      _unlockBlockedUntil = DateTime.now().add(const Duration(seconds: 30));
+      setState(() => _unlockError = 'Too many incorrect PIN attempts. Wait 30 seconds and try again.');
+    } else {
+      setState(() => _unlockError = 'Incorrect PIN. ${3 - _failedUnlockAttempts} attempt(s) remaining.');
+    }
+    _unlockPin.clear();
+  }
+
+  Widget _buildLockScreen() => Material(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: SafeArea(child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 380),
+      child: Card(child: Padding(padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const BrandMark(),
+          const SizedBox(height: 20),
+          const Icon(Icons.lock_outline, size: 42),
+          const SizedBox(height: 10),
+          Text('TAJIR is locked', style: Theme.of(context).textTheme.headlineSmall),
+          const Text('Enter your four-digit PIN. Offline unlocking is available.'),
+          const SizedBox(height: 16),
+          TextField(controller: _unlockPin, autofocus: true, obscureText: true,
+            keyboardType: TextInputType.number, maxLength: 4,
+            onSubmitted: (_) => _unlockLocally(),
+            decoration: const InputDecoration(labelText: 'Four-digit PIN', border: OutlineInputBorder(), counterText: '')),
+          if (_unlockError != null) Text(_unlockError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          const SizedBox(height: 12),
+          SizedBox(width: double.infinity, child: FilledButton(onPressed: _unlockLocally, child: const Text('Unlock TAJIR'))),
+        ]),
+      )),
+    ))),
+  );
 
   void _recordActivity() {
     if (!tajirBackendConfigured || Supabase.instance.client.auth.currentSession == null) return;
@@ -1081,6 +1170,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   void _armTimer() {
     _idleTimer?.cancel();
     if (!tajirBackendConfigured || Supabase.instance.client.auth.currentSession == null) return;
+    if (_locked) return;
     _idleTimer = Timer(_idleLimit, _expireSession);
   }
 
@@ -1091,7 +1181,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
       return;
     }
     _idleTimer?.cancel();
-    await Supabase.instance.client.auth.signOut();
+    await _lockIfConfigured();
   }
 
   @override void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -1104,6 +1194,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _idleTimer?.cancel();
+      _lockIfConfigured();
     } else if (state == AppLifecycleState.resumed) {
       if (tajirBackendConfigured && Supabase.instance.client.auth.currentSession != null) {
         _lastActivity = DateTime.now();
@@ -1116,12 +1207,13 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     behavior: HitTestBehavior.translucent,
     onPointerDown: (_) => _recordActivity(),
     onPointerSignal: (_) => _recordActivity(),
-    child: widget.child,
+    child: Stack(fit: StackFit.expand, children: [widget.child, if (_locked) Positioned.fill(child: _buildLockScreen())]),
   );
 
   @override void dispose() {
     _idleTimer?.cancel();
     _authSubscription?.cancel();
+    _unlockPin.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1228,6 +1320,7 @@ class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
           email: tajirLoginEmail(normalized),
           password: staffAuthPassword(pin.text),
         );
+        await cacheTajirLocalUnlockPin(pin.text);
         if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
       } on AuthException {
         if (mounted) setState(() => error = 'Your account has been created. Return to Sign in and use your phone number and PIN.');
@@ -1837,6 +1930,7 @@ class _LoginPageState extends State<LoginPage> {
           email: tajirLoginEmail(normalized),
           password: staffAuthPassword(pin.text),
         );
+        await cacheTajirLocalUnlockPin(pin.text);
         // AuthGate reacts to the new session. Close the pushed login route so
         // the authenticated TAJIR/Staff workspace is visible immediately.
         if (mounted) {
@@ -1877,8 +1971,8 @@ class _LoginPageState extends State<LoginPage> {
               ],
               const SizedBox(height: 6),
               Text(setupDirector
-                ? 'One-time setup is only for a pre-approved TAJIR. Workers must ask a TAJIR to create their staff account.'
-                : 'Enter the phone number and PIN you used when your staff account was set up.',
+                ? 'Director setup is restricted to the authorised TAJIR contacts. All other roles can register directly from the account selection screen.'
+                : 'Enter the phone number and PIN you used when registering your TAJIR account.',
                 textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.black54)),
             if (error != null) Padding(padding: const EdgeInsets.only(top: 12),
               child: Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red))),
@@ -2052,6 +2146,7 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
       throw FormatException(data is Map ? (friendlyError(data['error'] ?? 'Something went wrong.') ?? 'Customer sign-in failed.') : 'Customer sign-in failed.');
     }
     await db.auth.verifyOTP(tokenHash: data['token_hash'].toString(), type: OtpType.magiclink);
+    await cacheTajirLocalUnlockPin(customerPin);
   }
 
   Future<void> submit() async {
