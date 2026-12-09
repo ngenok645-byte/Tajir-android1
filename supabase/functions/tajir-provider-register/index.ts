@@ -127,7 +127,7 @@ Deno.serve(async (req: Request) => {
         full_name: fullName,
         phone,
         company_name: businessName || null,
-        status: "pending",
+        status: "active",
       });
       if (error) throw error;
     } else if (roleCode === "mechanic") {
@@ -154,7 +154,7 @@ Deno.serve(async (req: Request) => {
     return json({
       success: true,
       role: roleCode,
-      verification_required: roleCode !== "driver" && roleCode !== "worker",
+      verification_required: false,
     });
   } catch (error) {
     if (createdUserId && db) {
