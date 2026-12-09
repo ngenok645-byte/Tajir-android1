@@ -14,6 +14,7 @@ import 'dart:async';
 
 const FlutterSecureStorage _tajirSecureStorage = FlutterSecureStorage();
 const String _tajirLocalUnlockPinKey = 'tajir_local_unlock_pin_v1';
+// Release checklist: keep the local PIN lock and offline measurement sync covered by CI.
 Future<void> cacheTajirLocalUnlockPin(String pin) async {
   if (!RegExp(r'^\d{4}$').hasMatch(pin)) return;
   try { await _tajirSecureStorage.write(key: _tajirLocalUnlockPinKey, value: pin); } catch (_) {}
