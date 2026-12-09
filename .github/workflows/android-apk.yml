@@ -72,6 +72,16 @@ jobs:
         run: |
           rm -rf android
           flutter create . --platforms=android --org com.tajirfresh --project-name tajir_app
+          # flutter_secure_storage uses Android Keystore-backed encrypted storage.
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle.kts")
+          source = path.read_text()
+          source = source.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+          if "minSdk = 23" not in source:
+              raise SystemExit("Could not set Android minSdk to 23 for secure PIN storage.")
+          path.write_text(source)
+          PY
 
       - name: Install supplied TAJIR launcher icon
         run: |
@@ -330,7 +340,7 @@ jobs:
           print("Android network permissions verified.")
           PY
 
-          flutter pub add geolocator shared_preferences connectivity_plus image_picker
+          flutter pub add geolocator shared_preferences connectivity_plus image_picker flutter_secure_storage
           flutter pub get
           # Work around an Android Lint detector crash in the current toolchain.
           # This skips only the release lint analysis task; APK compilation remains enabled.
