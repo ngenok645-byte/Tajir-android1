@@ -24,9 +24,10 @@ Deno.serve(async (req) => {
     if (!customerType || typeof b.phone !== "string" || !/^\d{4}$/.test(pin) ||
         fullName.length < 2 || fullName.length > 120 ||
         nationalIdFullName.length < 2 || nationalIdFullName.length > 120 ||
+        fullName.toLocaleLowerCase() !== nationalIdFullName.toLocaleLowerCase() ||
         !/^[0-9]{7,8}$/.test(nationalId)) {
       return Response.json({
-        error: "Enter your TAJIR account name, the full name exactly as printed on your National ID, a valid Kenyan phone number, National ID number, and four-digit PIN.",
+        error: "Enter your full name exactly as printed on your National ID, a valid Kenyan phone number, National ID number, and four-digit PIN.",
       }, { status: 400 });
     }
     const phone = normalizePhone(b.phone);
