@@ -1081,6 +1081,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
       _authSubscription = auth.onAuthStateChange.listen((state) {
         if (state.session == null) {
           _idleTimer?.cancel();
+          if (mounted && _locked) setState(() => _locked = false);
         } else {
           _lastActivity = DateTime.now();
           _armTimer();
@@ -1970,8 +1971,8 @@ class _LoginPageState extends State<LoginPage> {
               ],
               const SizedBox(height: 6),
               Text(setupDirector
-                ? 'One-time setup is only for a pre-approved TAJIR. Workers must ask a TAJIR to create their staff account.'
-                : 'Enter the phone number and PIN you used when your staff account was set up.',
+                ? 'Director setup is restricted to the authorised TAJIR contacts. All other roles can register directly from the account selection screen.'
+                : 'Enter the phone number and PIN you used when registering your TAJIR account.',
                 textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.black54)),
             if (error != null) Padding(padding: const EdgeInsets.only(top: 12),
               child: Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red))),
