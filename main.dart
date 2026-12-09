@@ -1194,7 +1194,7 @@ class _ProviderRegistrationPageState extends State<ProviderRegistrationPage> {
       final idName = nationalIdFullName.text.trim().replaceAll(RegExp(r'\s+'), ' ');
       if (!RegExp(r'^\d{7,8}$').hasMatch(idNumber)) throw const FormatException('Enter a valid Kenyan National ID number (7 or 8 digits).');
       if (idName.length < 2 || idName.length > 120) throw const FormatException('Enter the full name exactly as printed on your National ID.');
-      if (name.text.trim().replaceAll(RegExp(r'\\s+'), ' ').toLowerCase() != idName.toLowerCase()) throw const FormatException('Your TAJIR full name must match the full name printed on your National ID.');
+      if (name.text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase() != idName.toLowerCase()) throw const FormatException('Your TAJIR full name must match the full name printed on your National ID.');
       if (!RegExp(r'^\d{4}$').hasMatch(pin.text)) throw const FormatException('Choose a four-digit PIN.');
       if (pin.text != confirmPin.text) throw const FormatException('The PIN entries do not match.');
       if (needsBusiness && business.text.trim().length < 2) {
@@ -2068,7 +2068,7 @@ class _CustomerAuthPageState extends State<CustomerAuthPage> {
       if (createAccount && (idName.length < 2 || idName.length > 120)) {
         throw const FormatException('Enter the full name exactly as printed on your National ID.');
       }
-      if (createAccount && name.text.trim().replaceAll(RegExp(r'\\s+'), ' ').toLowerCase() != idName.toLowerCase()) {
+      if (createAccount && name.text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase() != idName.toLowerCase()) {
         throw const FormatException('Your TAJIR full name must match the full name printed on your National ID.');
       }
       if (pin.text.length != 4 || int.tryParse(pin.text) == null) {
