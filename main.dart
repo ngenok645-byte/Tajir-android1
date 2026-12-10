@@ -1108,8 +1108,8 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   }
 
   Future<void> _unlockLocally() async {
-    // Persist the temporary lockout in Android Keystore-backed secure storage.
-    // Restarting TAJIR must not reset the three-attempt protection.
+    // Persist the temporary lockout in secure storage so restarting TAJIR
+    // cannot reset the three-attempt protection.
     try {
       final blockedRaw = await _tajirSecureStorage.read(key: _tajirLocalUnlockBlockedUntilKey);
       final blockedMillis = int.tryParse(blockedRaw ?? '');
@@ -1124,7 +1124,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
         await _tajirSecureStorage.delete(key: _tajirLocalUnlockAttemptsKey);
       }
     } catch (_) {
-      // Keep the in-memory guard working if secure-storage access is temporarily unavailable.
+      // Preserve the in-memory guard if secure storage is temporarily unavailable.
     }
     if (_unlockBlockedUntil != null && DateTime.now().isBefore(_unlockBlockedUntil!)) {
       setState(() => _unlockError = 'Too many incorrect PIN attempts. Wait 30 seconds and try again.');
@@ -1175,7 +1175,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
           value: attempts.toString(),
         );
       } catch (_) {}
-      setState(() => _unlockError = 'Incorrect PIN. ${3 - attempts} attempt(s) remaining.');
+      setState(() => _unlockError = 'Incorrect PIN. ' + (3 - attempts).toString() + ' attempt(s) remaining.');
     }
     _unlockPin.clear();
   }
@@ -10693,7 +10693,6 @@ class _PreviewHomeState extends State<PreviewHome> {
 ).hasMatch(pin)) return;
   try {
     await _tajirSecureStorage.write(key: _tajirLocalUnlockPinKey, value: pin);
-    // A newly authenticated PIN starts a fresh local lockout history.
     await _tajirSecureStorage.delete(key: _tajirLocalUnlockAttemptsKey);
     await _tajirSecureStorage.delete(key: _tajirLocalUnlockBlockedUntilKey);
   } catch (_) {}
