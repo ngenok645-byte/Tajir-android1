@@ -1186,18 +1186,20 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   }
 
   @override void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Keep Supabase's encrypted, persisted device session when the app is
-    // backgrounded or closed. Signing out here made reopening TAJIR without
-    // internet impossible because AuthGate then demanded a fresh server login.
-    // Pause the foreground idle timer while the app is not visible; resume it
-    // with a fresh activity window when the user returns.
-    if (state == AppLifecycleState.hidden ||
+    // Lock TAJIR as soon as it is no longer in the foreground. Do not sign out:
+    // retaining the persisted Supabase session allows the saved four-digit PIN
+    // to unlock the same account offline when the user returns.
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _idleTimer?.cancel();
       _lockIfConfigured();
     } else if (state == AppLifecycleState.resumed) {
-      if (tajirBackendConfigured && Supabase.instance.client.auth.currentSession != null) {
+      // If the app was backgrounded, the lock overlay remains in place until
+      // the user explicitly enters the local PIN. Never bypass it on resume.
+      if (!_locked && tajirBackendConfigured &&
+          Supabase.instance.client.auth.currentSession != null) {
         _lastActivity = DateTime.now();
         _armTimer();
       }
