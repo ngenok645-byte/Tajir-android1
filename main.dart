@@ -14,16 +14,10 @@ import 'dart:async';
 
 const FlutterSecureStorage _tajirSecureStorage = FlutterSecureStorage();
 const String _tajirLocalUnlockPinKey = 'tajir_local_unlock_pin_v1';
-const String _tajirLocalUnlockAttemptsKey = 'tajir_local_unlock_failed_attempts_v1';
-const String _tajirLocalUnlockBlockedUntilKey = 'tajir_local_unlock_blocked_until_v1';
 // Release checklist: keep the local PIN lock and offline measurement sync covered by CI.
 Future<void> cacheTajirLocalUnlockPin(String pin) async {
   if (!RegExp(r'^\d{4}$').hasMatch(pin)) return;
-  try {
-    await _tajirSecureStorage.write(key: _tajirLocalUnlockPinKey, value: pin);
-    await _tajirSecureStorage.delete(key: _tajirLocalUnlockAttemptsKey);
-    await _tajirSecureStorage.delete(key: _tajirLocalUnlockBlockedUntilKey);
-  } catch (_) {}
+  try { await _tajirSecureStorage.write(key: _tajirLocalUnlockPinKey, value: pin); } catch (_) {}
 }
 Future<String?> readTajirLocalUnlockPin() async {
   try { return await _tajirSecureStorage.read(key: _tajirLocalUnlockPinKey); } catch (_) { return null; }
@@ -1114,24 +1108,6 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   }
 
   Future<void> _unlockLocally() async {
-    // Persist the temporary lockout in secure storage so restarting TAJIR
-    // cannot reset the three-attempt protection.
-    try {
-      final blockedRaw = await _tajirSecureStorage.read(key: _tajirLocalUnlockBlockedUntilKey);
-      final blockedMillis = int.tryParse(blockedRaw ?? '');
-      if (blockedMillis != null) {
-        final blockedUntil = DateTime.fromMillisecondsSinceEpoch(blockedMillis);
-        if (DateTime.now().isBefore(blockedUntil)) {
-          _unlockBlockedUntil = blockedUntil;
-          setState(() => _unlockError = 'Too many incorrect PIN attempts. Wait until the temporary lock expires and try again.');
-          return;
-        }
-        await _tajirSecureStorage.delete(key: _tajirLocalUnlockBlockedUntilKey);
-        await _tajirSecureStorage.delete(key: _tajirLocalUnlockAttemptsKey);
-      }
-    } catch (_) {
-      // Preserve the in-memory guard if secure storage is temporarily unavailable.
-    }
     if (_unlockBlockedUntil != null && DateTime.now().isBefore(_unlockBlockedUntil!)) {
       setState(() => _unlockError = 'Too many incorrect PIN attempts. Wait 30 seconds and try again.');
       return;
@@ -1142,10 +1118,6 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
       return;
     }
     if (_unlockPin.text == savedPin) {
-      try {
-        await _tajirSecureStorage.delete(key: _tajirLocalUnlockAttemptsKey);
-        await _tajirSecureStorage.delete(key: _tajirLocalUnlockBlockedUntilKey);
-      } catch (_) {}
       setState(() {
         _locked = false; _unlockError = null; _unlockPin.clear();
         _failedUnlockAttempts = 0; _unlockBlockedUntil = null;
@@ -1154,34 +1126,13 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
       _armTimer();
       return;
     }
-    var attempts = _failedUnlockAttempts;
-    try {
-      attempts = int.tryParse(
-        await _tajirSecureStorage.read(key: _tajirLocalUnlockAttemptsKey) ?? '',
-      ) ?? attempts;
-    } catch (_) {}
-    attempts++;
-    if (attempts >= 3) {
+    _failedUnlockAttempts++;
+    if (_failedUnlockAttempts >= 3) {
       _failedUnlockAttempts = 0;
-      final blockedUntil = DateTime.now().add(const Duration(seconds: 30));
-      _unlockBlockedUntil = blockedUntil;
-      try {
-        await _tajirSecureStorage.write(key: _tajirLocalUnlockAttemptsKey, value: '0');
-        await _tajirSecureStorage.write(
-          key: _tajirLocalUnlockBlockedUntilKey,
-          value: blockedUntil.millisecondsSinceEpoch.toString(),
-        );
-      } catch (_) {}
+      _unlockBlockedUntil = DateTime.now().add(const Duration(seconds: 30));
       setState(() => _unlockError = 'Too many incorrect PIN attempts. Wait 30 seconds and try again.');
     } else {
-      _failedUnlockAttempts = attempts;
-      try {
-        await _tajirSecureStorage.write(
-          key: _tajirLocalUnlockAttemptsKey,
-          value: attempts.toString(),
-        );
-      } catch (_) {}
-      setState(() => _unlockError = 'Incorrect PIN. ' + (3 - attempts).toString() + ' attempt(s) remaining.');
+      setState(() => _unlockError = 'Incorrect PIN. ${3 - _failedUnlockAttempts} attempt(s) remaining.');
     }
     _unlockPin.clear();
   }
