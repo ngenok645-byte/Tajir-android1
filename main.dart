@@ -14,10 +14,16 @@ import 'dart:async';
 
 const FlutterSecureStorage _tajirSecureStorage = FlutterSecureStorage();
 const String _tajirLocalUnlockPinKey = 'tajir_local_unlock_pin_v1';
+const String _tajirUnlockAttemptsKey = 'tajir_unlock_failed_attempts_v1';
+const String _tajirUnlockBlockedUntilKey = 'tajir_unlock_blocked_until_ms_v1';
 // Release checklist: keep the local PIN lock and offline measurement sync covered by CI.
 Future<void> cacheTajirLocalUnlockPin(String pin) async {
   if (!RegExp(r'^\d{4}$').hasMatch(pin)) return;
-  try { await _tajirSecureStorage.write(key: _tajirLocalUnlockPinKey, value: pin); } catch (_) {}
+  try {
+    await _tajirSecureStorage.write(key: _tajirLocalUnlockPinKey, value: pin);
+    await _tajirSecureStorage.delete(key: _tajirUnlockAttemptsKey);
+    await _tajirSecureStorage.delete(key: _tajirUnlockBlockedUntilKey);
+  } catch (_) {}
 }
 Future<String?> readTajirLocalUnlockPin() async {
   try { return await _tajirSecureStorage.read(key: _tajirLocalUnlockPinKey); } catch (_) { return null; }
@@ -1092,11 +1098,52 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   }
 
   Future<void> _initialiseLocalLock() async {
+    await _restoreUnlockLockout();
     final session = Supabase.instance.client.auth.currentSession;
     final savedPin = await readTajirLocalUnlockPin();
     if (!mounted) return;
     setState(() => _locked = session != null && savedPin != null && RegExp(r'^\d{4}$').hasMatch(savedPin));
     if (!_locked && session != null) _armTimer();
+  }
+
+  Future<void> _restoreUnlockLockout() async {
+    try {
+      final attempts = await _tajirSecureStorage.read(key: _tajirUnlockAttemptsKey);
+      final blockedUntil = await _tajirSecureStorage.read(key: _tajirUnlockBlockedUntilKey);
+      _failedUnlockAttempts = int.tryParse(attempts ?? '') ?? 0;
+      _unlockBlockedUntil = blockedUntil == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(int.tryParse(blockedUntil) ?? 0);
+      if (_unlockBlockedUntil != null && !DateTime.now().isBefore(_unlockBlockedUntil!)) {
+        _failedUnlockAttempts = 0;
+        _unlockBlockedUntil = null;
+        await _clearUnlockLockout();
+      }
+    } catch (_) {
+      // Fail closed if secure storage cannot be read.
+      _failedUnlockAttempts = 3;
+      _unlockBlockedUntil = DateTime.now().add(const Duration(seconds: 30));
+    }
+  }
+
+  Future<void> _persistUnlockLockout() async {
+    await _tajirSecureStorage.write(
+      key: _tajirUnlockAttemptsKey,
+      value: _failedUnlockAttempts.toString(),
+    );
+    if (_unlockBlockedUntil == null) {
+      await _tajirSecureStorage.delete(key: _tajirUnlockBlockedUntilKey);
+    } else {
+      await _tajirSecureStorage.write(
+        key: _tajirUnlockBlockedUntilKey,
+        value: _unlockBlockedUntil!.millisecondsSinceEpoch.toString(),
+      );
+    }
+  }
+
+  Future<void> _clearUnlockLockout() async {
+    await _tajirSecureStorage.delete(key: _tajirUnlockAttemptsKey);
+    await _tajirSecureStorage.delete(key: _tajirUnlockBlockedUntilKey);
   }
 
   Future<void> _lockIfConfigured() async {
@@ -1108,6 +1155,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   }
 
   Future<void> _unlockLocally() async {
+    await _restoreUnlockLockout();
     if (_unlockBlockedUntil != null && DateTime.now().isBefore(_unlockBlockedUntil!)) {
       setState(() => _unlockError = 'Too many incorrect PIN attempts. Wait 30 seconds and try again.');
       return;
@@ -1118,6 +1166,12 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
       return;
     }
     if (_unlockPin.text == savedPin) {
+      try {
+        await _clearUnlockLockout();
+      } catch (_) {
+        setState(() => _unlockError = 'TAJIR security storage is unavailable. Please try again.');
+        return;
+      }
       setState(() {
         _locked = false; _unlockError = null; _unlockPin.clear();
         _failedUnlockAttempts = 0; _unlockBlockedUntil = null;
@@ -1128,13 +1182,21 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     }
     _failedUnlockAttempts++;
     if (_failedUnlockAttempts >= 3) {
-      _failedUnlockAttempts = 0;
+      _failedUnlockAttempts = 3;
       _unlockBlockedUntil = DateTime.now().add(const Duration(seconds: 30));
       setState(() => _unlockError = 'Too many incorrect PIN attempts. Wait 30 seconds and try again.');
     } else {
       setState(() => _unlockError = 'Incorrect PIN. ${3 - _failedUnlockAttempts} attempt(s) remaining.');
     }
     _unlockPin.clear();
+    try {
+      await _persistUnlockLockout();
+    } catch (_) {
+      // If persistence fails, keep the app locked for at least another interval.
+      _failedUnlockAttempts = 3;
+      _unlockBlockedUntil = DateTime.now().add(const Duration(seconds: 30));
+      setState(() => _unlockError = 'Security storage unavailable. TAJIR is temporarily locked; try again in 30 seconds.');
+    }
   }
 
   Widget _buildLockScreen() => Material(
