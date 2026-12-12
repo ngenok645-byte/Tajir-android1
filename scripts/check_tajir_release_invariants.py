@@ -61,6 +61,14 @@ checks = {
         and "sync_status" in app
         and "from('land_measurements').upsert" in app
     ),
+    "land measurement filters invalid and weak GPS samples": (
+        "p.accuracy>20" in app
+        and "GPS signal is weak" in app
+    ),
+    "land measurement rejects implausible GPS jumps": (
+        "metres/seconds>15" in app
+        and "unexpected GPS jump" in app
+    ),
     "driver offline job updates have a retry/sync path": (
         "queueTajirDriverJobUpdate" in app
         and "syncTajirOfflineDriverUpdates" in app
