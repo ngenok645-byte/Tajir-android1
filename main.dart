@@ -3569,6 +3569,7 @@ class TajirLandMeasurePage extends StatefulWidget {
 }
 class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
  final List<Position> points=[];
+ Position? _lastAcceptedPoint;
  StreamSubscription<Position>? tracking;
  StreamSubscription<List<ConnectivityResult>>? connectivitySub;
  bool measuring=false,saving=false;
@@ -3610,8 +3611,10 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
   var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();
   if(p==LocationPermission.denied||p==LocationPermission.deniedForever){setState(()=>message='Location permission is required. Enable it in Android settings.');return;}
   if(!await Geolocator.isLocationServiceEnabled()){setState(()=>message='Turn on phone GPS/location services.');return;}
+  await tracking?.cancel();
+  _lastAcceptedPoint=null;
   setState(() { points.clear();measuring=true;message=measurementType=='area'?'Recording farm boundary. Walk slowly around the field edge.':'Recording route distance. Walk or travel along the route you want to measure.'; });
-  tracking=Geolocator.getPositionStream(locationSettings:const LocationSettings(accuracy:LocationAccuracy.bestForNavigation,distanceFilter:3)).listen((p){if(!mounted)return;if(!p.accuracy.isFinite||p.accuracy<=0||p.accuracy>20){setState(()=>message='GPS signal is weak (accuracy ${p.accuracy.toStringAsFixed(1)} m). Move to an open area; this sample was not recorded.');return;}setState(()=>points.add(p));},onError:(e){if(mounted)setState(()=>message='GPS tracking stopped: ${friendlyError(e)}');});
+  tracking=Geolocator.getPositionStream(locationSettings:const LocationSettings(accuracy:LocationAccuracy.bestForNavigation,distanceFilter:3)).listen((p){if(!mounted)return;if(!p.accuracy.isFinite||p.accuracy<=0||p.accuracy>20){setState(()=>message='GPS signal is weak (accuracy ${p.accuracy.toStringAsFixed(1)} m). Move to an open area; this sample was not recorded.');return;}final previous=_lastAcceptedPoint;if(previous!=null){final seconds=p.timestamp.difference(previous.timestamp).inMilliseconds/1000.0;if(seconds<=0)return;final metres=Geolocator.distanceBetween(previous.latitude,previous.longitude,p.latitude,p.longitude);if(metres/seconds>15){setState(()=>message='An unexpected GPS jump was detected. This point was ignored; continue when the signal stabilises.');return;}}_lastAcceptedPoint=p;setState(()=>points.add(p));},onError:(e){if(mounted)setState(()=>message='GPS tracking stopped: ${friendlyError(e)}');});
  }
  Future<void> finish()async{
   await tracking?.cancel();tracking=null;
