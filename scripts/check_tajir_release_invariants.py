@@ -56,7 +56,8 @@ checks = {
         "revoke all on function public.register_tajir_provider_identity" in identity_migration
         and "to service_role" in identity_migration
     ),
-    "GPS land measurement rejects invalid and weak-accuracy samples": (\n        "p.accuracy.isFinite" in app\n        and "p.accuracy<=0" in app\n        and "p.accuracy>20" in app\n        and "this sample was not recorded" in app\n    ),\n    "GPS land measurement has local pending storage and sync": (
+    "GPS land measurement rejects invalid and weak-accuracy samples": (\n        "p.accuracy.isFinite" in app\n        and "p.accuracy<=0" in app\n        and "p.accuracy>20" in app\n        and "this sample was not recorded" in app
+        and "measuring=false;message='GPS tracking stopped:" in app\n    ),\n    "GPS land measurement has local pending storage and sync": (
         "tajir_land_measurements_" in app
         and "sync_status" in app
         and "from('land_measurements').upsert" in app
