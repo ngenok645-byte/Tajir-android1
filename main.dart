@@ -3589,7 +3589,7 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
     var rowSynced=true;
     if(row['measurement_type']=='area' && row['farm_id']==null){
      try{
-      final farmResult=await Supabase.instance.client.rpc('tajir_register_or_match_farm',params:{'p_boundary':row['points'],'p_area_m2':row['area_m2'],'p_perimeter_m':row['perimeter_m']});
+      final farmResult=await Supabase.instance.client.rpc('tajir_register_or_match_farm',params:{'p_boundary':row['points'],'p_area_m2':row['area_m2'],'p_perimeter_m':row['perimeter_m'],'p_service_booking_id':row['service_booking_id']});
       if(farmResult is Map && farmResult['farm_id']!=null){row['farm_id']=farmResult['farm_id'].toString();changed=true;}else{rowSynced=false;}
      }catch(_){rowSynced=false;}
     }
@@ -3671,7 +3671,7 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final record={'id':id,'user_id':user.id,'farm_id':null,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
    if(measurementType=='area'){
     try{
-     final farmResult=await Supabase.instance.client.rpc('tajir_register_or_match_farm',params:{'p_boundary':coords,'p_area_m2':areaM2,'p_perimeter_m':perimeter});
+     final farmResult=await Supabase.instance.client.rpc('tajir_register_or_match_farm',params:{'p_boundary':coords,'p_area_m2':areaM2,'p_perimeter_m':perimeter,'p_service_booking_id':serviceBookingId});
      if(farmResult is Map && farmResult['farm_id']!=null)record['farm_id']=farmResult['farm_id'].toString();
     }catch(_){/* Keep the GPS measurement offline/pending; sync will register or match the farm later. */}
    }
