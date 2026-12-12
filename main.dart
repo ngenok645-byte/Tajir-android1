@@ -6541,22 +6541,33 @@ class _HomeShellState extends State<HomeShell> {
         ])),
       ]),
       bottomNavigationBar: wide ? null : NavigationBar(
+        // Tractor Services is a primary destination, not buried in More.
         selectedIndex: accountant && !director && !branchManager
             ? index
             : director
-                ? (index == 0 ? 0 : index == 1 ? 1 : index == 4 ? 2 : index == 2 ? 3 : index == 3 ? 4 : 5)
-                : (index < 4 ? index : 4),
+                ? (index == 0 ? 0 : index == 1 ? 1 : index == 4 ? 2 : index == 2 ? 3 : index == 3 ? 4 : index == 5 ? 5 : 6)
+                : (index == 5 ? 4 : index < 4 ? index : 5),
         onDestinationSelected: accountant && !director && !branchManager
             ? selectPage
             : director
                 ? (v) {
                     if (v == 5) {
+                      selectPage(5);
+                    } else if (v == 6) {
                       openMoreMenu();
                     } else {
                       selectPage(const [0, 1, 4, 2, 3][v]);
                     }
                   }
-                : (v) { if (v == 4) { openMoreMenu(); } else { selectPage(v); } },
+                : (v) {
+                    if (v == 4) {
+                      selectPage(5);
+                    } else if (v == 5) {
+                      openMoreMenu();
+                    } else {
+                      selectPage(v);
+                    }
+                  },
         destinations: accountant && !director && !branchManager ? const [
           NavigationDestination(icon: Icon(Icons.dashboard), label: 'Dashboard'),
           NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Stock'),
@@ -6567,12 +6578,14 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.people), label: 'Customers'),
           NavigationDestination(icon: Icon(Icons.point_of_sale), label: 'Sales'),
           NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Stock'),
+          NavigationDestination(icon: Icon(Icons.agriculture), label: 'Tractor'),
           NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
         ] : const [
           NavigationDestination(icon: Icon(Icons.dashboard), label: 'Dashboard'),
           NavigationDestination(icon: Icon(Icons.add_shopping_cart), label: 'Purchases'),
           NavigationDestination(icon: Icon(Icons.point_of_sale), label: 'Sales'),
           NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Stock'),
+          NavigationDestination(icon: Icon(Icons.agriculture), label: 'Tractor'),
           NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
         ],
       ),
