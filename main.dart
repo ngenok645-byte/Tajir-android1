@@ -3573,8 +3573,12 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
  StreamSubscription<List<ConnectivityResult>>? connectivitySub;
  bool measuring=false,saving=false;
  int rejectedGpsPoints=0;
+ List<Map<String,dynamic>> savedMeasurements=[];
  String measurementType='area';
- @override void initState(){super.initState();syncPending();connectivitySub=Connectivity().onConnectivityChanged.listen((states){if(states.any((v)=>v!=ConnectivityResult.none))syncPending();});}
+ @override void initState(){super.initState();loadLocalMeasurements();syncPending();connectivitySub=Connectivity().onConnectivityChanged.listen((states){if(states.any((v)=>v!=ConnectivityResult.none))syncPending();});}
+ Future<void> loadLocalMeasurements()async{
+  try{final user=Supabase.instance.client.auth.currentUser;if(user==null)return;final prefs=await SharedPreferences.getInstance();final key='tajir_land_measurements_${user.id}';final rows=(prefs.getStringList(key)??<String>[]).map((v)=>Map<String,dynamic>.from(jsonDecode(v) as Map)).toList();if(mounted)setState(()=>savedMeasurements=rows.reversed.take(10).toList());}catch(_){}
+ }
  Future<void> syncPending()async{
   try{
    final user=Supabase.instance.client.auth.currentUser;if(user==null)return;
@@ -3594,6 +3598,7 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
     if(rowSynced){rows[i]['sync_status']='synced';changed=true;}
    }catch(_){}}
    if(changed)await prefs.setStringList(key,rows.map((v)=>jsonEncode(v)).toList());
+   if(mounted)setState(()=>savedMeasurements=rows.reversed.take(10).toList());
   }catch(_){}
  }
  String message='Choose Area to measure a farm boundary or Distance to measure a route.';
@@ -3671,6 +3676,7 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    }catch(_){}
    if(synced){record['sync_status']='synced';list[list.length-1]=record;await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());}
    if(!mounted)return;
+   setState(()=>savedMeasurements=list.reversed.take(10).toList());
    final summary=measurementType=='area'?'Area: ${acres.toStringAsFixed(3)} acres\\n${(areaM2/10000).toStringAsFixed(4)} hectares\\n${areaM2.toStringAsFixed(1)} m²\\nBoundary perimeter: ${perimeter.toStringAsFixed(1)} m':'Route distance: ${distance.toStringAsFixed(1)} m (${(distance/1000).toStringAsFixed(3)} km)';
    final maxAccuracy=(record['max_accuracy_m'] as num).toDouble().toStringAsFixed(1);
    setState(() { saving=false;message=synced?'Saved on this phone and synced to TAJIR.':'Saved offline. It will sync when internet returns.'; });
@@ -3703,6 +3709,11 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    TextButton.icon(onPressed:()async{final discard=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Discard measurement?'),content:const Text('The current GPS points will be cleared and not saved.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Keep measuring')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Discard'))]));if(discard==true&&mounted){await tracking?.cancel();tracking=null;setState(()=>{measuring=false,points.clear(),message='Measurement discarded. You can start again.'});}},icon:const Icon(Icons.delete_outline),label:const Text('Discard measurement')),
   ],
   if(saving)const Center(child:CircularProgressIndicator()),
+  if(savedMeasurements.isNotEmpty)...[
+   const Divider(height:28),
+   const Text('Recent saved measurements',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+   ...savedMeasurements.map((r){final area=(r['area_acres'] as num?)?.toDouble()??0.0;final distance=(r['distance_m'] as num?)?.toDouble()??0.0;final isArea=r['measurement_type']=='area';final synced=r['sync_status']=='synced';final date=DateTime.tryParse((r['measured_at']??'').toString())?.toLocal();return Card(child:ListTile(leading:Icon(isArea?Icons.crop_square:Icons.route,color:brandGreen),title:Text(isArea?'${area.toStringAsFixed(3)} acres • ${(area*4046.8564224).toStringAsFixed(0)} m²':'${distance.toStringAsFixed(1)} m • ${(distance/1000).toStringAsFixed(3)} km'),subtitle:Text('${date==null?'Date unavailable':date.toString().split('.').first} • ${r['point_count']??0} GPS points'),trailing:Icon(synced?Icons.cloud_done_outlined:Icons.cloud_upload_outlined,color:synced?brandGreen:Colors.deepOrange)));}),
+  ],
   const Text('GPS measurements are operational estimates, not certified legal surveys. Tree cover, buildings and poor satellite signal can affect accuracy. The route distance follows recorded GPS points and is not a straight-line estimate.',style:TextStyle(fontSize:12,color:Colors.black54)),
  ]);
 }
