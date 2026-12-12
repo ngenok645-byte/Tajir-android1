@@ -91,6 +91,11 @@ checks = {
     "receipt generation remains present": (
         "showTajirReceipt" in app and "receiptNumber" in app
     ),
+    "tractor services are directly reachable from the mobile primary navigation": (
+        "NavigationDestination(icon: Icon(Icons.agriculture), label: 'Tractor')" in app
+        and "if (v == 4) {\n                      selectPage(5);" in app
+        and "if (v == 5) {\n                      selectPage(5);" in app
+    ),
 }
 
 failed = [name for name, passed in checks.items() if not passed]
