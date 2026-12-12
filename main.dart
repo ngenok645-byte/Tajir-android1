@@ -3572,8 +3572,13 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
  StreamSubscription<Position>? tracking;
  StreamSubscription<List<ConnectivityResult>>? connectivitySub;
  bool measuring=false,saving=false;
+ int rejectedGpsPoints=0;
+ List<Map<String,dynamic>> savedMeasurements=[];
  String measurementType='area';
- @override void initState(){super.initState();syncPending();connectivitySub=Connectivity().onConnectivityChanged.listen((states){if(states.any((v)=>v!=ConnectivityResult.none))syncPending();});}
+ @override void initState(){super.initState();loadLocalMeasurements();syncPending();connectivitySub=Connectivity().onConnectivityChanged.listen((states){if(states.any((v)=>v!=ConnectivityResult.none))syncPending();});}
+ Future<void> loadLocalMeasurements()async{
+  try{final user=Supabase.instance.client.auth.currentUser;if(user==null)return;final prefs=await SharedPreferences.getInstance();final key='tajir_land_measurements_${user.id}';final rows=(prefs.getStringList(key)??<String>[]).map((v)=>Map<String,dynamic>.from(jsonDecode(v) as Map)).toList();if(mounted)setState(()=>savedMeasurements=rows.reversed.take(10).toList());}catch(_){}
+ }
  Future<void> syncPending()async{
   try{
    final user=Supabase.instance.client.auth.currentUser;if(user==null)return;
@@ -3581,13 +3586,25 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final rows=(prefs.getStringList(key)??<String>[]).map((v)=>jsonDecode(v) as Map<String,dynamic>).toList();var changed=false;
    for(var i=0;i<rows.length;i++){if(rows[i]['sync_status']=='synced')continue;try{
     final row=rows[i];
-    final shared=<String,dynamic>{'id':row['id'],'owner_profile_id':row['owner_profile_id'],'measured_by_user_id':row['measured_by_user_id'],'service_booking_id':row['service_booking_id'],'measurement_type':row['measurement_type'],'distance_m':row['distance_m'],'distance_km':row['distance_km'],'area_m2':row['area_m2'],'area_acres':row['area_acres'],'perimeter_m':row['perimeter_m'],'points':row['points'],'point_count':row['point_count'],'max_accuracy_m':row['max_accuracy_m'],'measured_at':row['measured_at']};
-    if(shared['owner_profile_id']!=null)await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);
-    final legacy=Map<String,dynamic>.from(row)..remove('owner_profile_id')..remove('measured_by_user_id')..remove('service_booking_id');
-    await Supabase.instance.client.from('land_measurements').upsert(legacy);
-    rows[i]['sync_status']='synced';changed=true;
+    var rowSynced=true;
+    if(row['measurement_type']=='area' && row['farm_id']==null){
+     try{
+      final farmResult=await Supabase.instance.client.rpc('tajir_register_or_match_farm',params:{'p_boundary':row['points'],'p_area_m2':row['area_m2'],'p_perimeter_m':row['perimeter_m'],'p_service_booking_id':row['service_booking_id']});
+      if(farmResult is Map && farmResult['farm_id']!=null){row['farm_id']=farmResult['farm_id'].toString();changed=true;}else{rowSynced=false;}
+     }catch(_){rowSynced=false;}
+    }
+    if(row['owner_profile_id']!=null){
+     final shared=<String,dynamic>{'id':row['id'],'farm_id':row['farm_id'],'owner_profile_id':row['owner_profile_id'],'measured_by_user_id':row['measured_by_user_id'],'service_booking_id':row['service_booking_id'],'measurement_type':row['measurement_type'],'distance_m':row['distance_m'],'distance_km':row['distance_km'],'area_m2':row['area_m2'],'area_acres':row['area_acres'],'perimeter_m':row['perimeter_m'],'points':row['points'],'point_count':row['point_count'],'max_accuracy_m':row['max_accuracy_m'],'measured_at':row['measured_at']};
+     try{await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);}catch(_){rowSynced=false;}
+    }
+    try{
+     final legacy=Map<String,dynamic>.from(row)..remove('owner_profile_id')..remove('measured_by_user_id')..remove('service_booking_id');
+     await Supabase.instance.client.from('land_measurements').upsert(legacy);
+    }catch(_){rowSynced=false;}
+    if(rowSynced){rows[i]['sync_status']='synced';changed=true;}
    }catch(_){}}
    if(changed)await prefs.setStringList(key,rows.map((v)=>jsonEncode(v)).toList());
+   if(mounted)setState(()=>savedMeasurements=rows.reversed.take(10).toList());
   }catch(_){}
  }
  String message='Choose Area to measure a farm boundary or Distance to measure a route.';
@@ -3608,10 +3625,16 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
  double get acres=>areaM2/4046.8564224;
  Future<void> start()async{
   var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();
-  if(p==LocationPermission.denied||p==LocationPermission.deniedForever){setState(()=>message='Location permission is required. Enable it in Android settings.');return;}
-  if(!await Geolocator.isLocationServiceEnabled()){setState(()=>message='Turn on phone GPS/location services.');return;}
-  setState(() { points.clear();measuring=true;message=measurementType=='area'?'Recording farm boundary. Walk slowly around the field edge.':'Recording route distance. Walk or travel along the route you want to measure.'; });
-  tracking=Geolocator.getPositionStream(locationSettings:const LocationSettings(accuracy:LocationAccuracy.bestForNavigation,distanceFilter:3)).listen((p){if(mounted)setState(()=>points.add(p));},onError:(e){if(mounted)setState(()=>message='GPS tracking stopped: ${friendlyError(e)}');});
+  if(p==LocationPermission.deniedForever){setState(()=>message='Location permission is blocked. Open Android app settings and allow precise location.');await Geolocator.openAppSettings();return;}
+  if(p==LocationPermission.denied){setState(()=>message='Allow location permission to measure your farm or route.');return;}
+  if(!await Geolocator.isLocationServiceEnabled()){setState(()=>message='Turn on phone GPS/location services, then tap Start again.');await Geolocator.openLocationSettings();return;}
+  setState(() { points.clear();rejectedGpsPoints=0;measuring=true;message=measurementType=='area'?'Waiting for a good GPS fix. Walk slowly around the full farm boundary.':'Waiting for a good GPS fix. Follow the route you want to measure.'; });
+  tracking=Geolocator.getPositionStream(locationSettings:const LocationSettings(accuracy:LocationAccuracy.bestForNavigation,distanceFilter:2,timeLimit:Duration(minutes:30))).listen((p){
+   if(!mounted||!measuring)return;
+   if(!p.latitude.isFinite||!p.longitude.isFinite||p.accuracy<=0||p.accuracy>25){setState(()=>rejectedGpsPoints++);return;}
+   if(points.isNotEmpty){final previous=points.last;final metres=Geolocator.distanceBetween(previous.latitude,previous.longitude,p.latitude,p.longitude);final seconds=p.timestamp.difference(previous.timestamp).inMilliseconds/1000.0;if(seconds>0&&metres/seconds>80){setState(()=>rejectedGpsPoints++);return;}}
+   setState((){points.add(p);message=p.accuracy<=10?'Good GPS fix. Continue along the boundary or route.':'GPS fix accepted, but accuracy is moderate. Move to an open area for better results.';});
+  },onError:(e){if(mounted)setState(()=>{measuring=false,message='GPS tracking stopped: ${friendlyError(e)}. Start again when location is available.'});});
  }
  Future<void> finish()async{
   await tracking?.cancel();tracking=null;
@@ -3642,22 +3665,31 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
       final cached=(prefs.getStringList('tajir_driver_owner_assignments_${user.id}')??<String>[]);
       if(cached.isNotEmpty){final parsed=Map<String,dynamic>.from(jsonDecode(cached.first) as Map);assignment={'id':parsed['id'],'owner_profile_id':parsed['owner_profile_id']};}
     }
-    if(assignment==null)throw Exception('No saved tractor-owner assignment is available. Connect once after your owner assigns a booking, then you can measure offline.');
-      ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();
+    if(assignment!=null){ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();}
      }
    }
-   final record={'id':id,'user_id':user.id,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
+   final record={'id':id,'user_id':user.id,'farm_id':null,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
+   if(measurementType=='area'){
+    try{
+     final farmResult=await Supabase.instance.client.rpc('tajir_register_or_match_farm',params:{'p_boundary':coords,'p_area_m2':areaM2,'p_perimeter_m':perimeter,'p_service_booking_id':serviceBookingId});
+     if(farmResult is Map && farmResult['farm_id']!=null)record['farm_id']=farmResult['farm_id'].toString();
+    }catch(_){/* Keep the GPS measurement offline/pending; sync will register or match the farm later. */}
+   }
    final prefs=await SharedPreferences.getInstance(),key='tajir_land_measurements_${user.id}';
    final list=(prefs.getStringList(key)??<String>[]).map((v)=>jsonDecode(v) as Map<String,dynamic>).toList()..add(record);
    await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());
    var synced=false;try{
-    final shared=<String,dynamic>{'id':record['id'],'owner_profile_id':record['owner_profile_id'],'measured_by_user_id':record['measured_by_user_id'],'service_booking_id':record['service_booking_id'],'measurement_type':record['measurement_type'],'distance_m':record['distance_m'],'distance_km':record['distance_km'],'area_m2':record['area_m2'],'area_acres':record['area_acres'],'perimeter_m':record['perimeter_m'],'points':record['points'],'point_count':record['point_count'],'max_accuracy_m':record['max_accuracy_m'],'measured_at':record['measured_at']};
-    await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);
+    if(record['owner_profile_id']!=null){
+     final shared=<String,dynamic>{'id':record['id'],'farm_id':record['farm_id'],'owner_profile_id':record['owner_profile_id'],'measured_by_user_id':record['measured_by_user_id'],'service_booking_id':record['service_booking_id'],'measurement_type':record['measurement_type'],'distance_m':record['distance_m'],'distance_km':record['distance_km'],'area_m2':record['area_m2'],'area_acres':record['area_acres'],'perimeter_m':record['perimeter_m'],'points':record['points'],'point_count':record['point_count'],'max_accuracy_m':record['max_accuracy_m'],'measured_at':record['measured_at']};
+     await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);
+    }
     final legacy=Map<String,dynamic>.from(record)..remove('owner_profile_id')..remove('measured_by_user_id')..remove('service_booking_id');
-    await Supabase.instance.client.from('land_measurements').upsert(legacy);synced=true;
+    await Supabase.instance.client.from('land_measurements').upsert(legacy);
+   synced=measurementType!='area'||record['farm_id']!=null;
    }catch(_){}
    if(synced){record['sync_status']='synced';list[list.length-1]=record;await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());}
    if(!mounted)return;
+   setState(()=>savedMeasurements=list.reversed.take(10).toList());
    final summary=measurementType=='area'?'Area: ${acres.toStringAsFixed(3)} acres\\n${(areaM2/10000).toStringAsFixed(4)} hectares\\n${areaM2.toStringAsFixed(1)} m²\\nBoundary perimeter: ${perimeter.toStringAsFixed(1)} m':'Route distance: ${distance.toStringAsFixed(1)} m (${(distance/1000).toStringAsFixed(3)} km)';
    final maxAccuracy=(record['max_accuracy_m'] as num).toDouble().toStringAsFixed(1);
    setState(() { saving=false;message=synced?'Saved on this phone and synced to TAJIR.':'Saved offline. It will sync when internet returns.'; });
@@ -3683,9 +3715,18 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
   ]))),
   Container(height:170,decoration:BoxDecoration(color:brandGreen.withOpacity(.07),borderRadius:BorderRadius.circular(12)),child:CustomPaint(painter:_LandBoundaryPainter(points),child:Center(child:points.isEmpty?const Icon(Icons.landscape_outlined,size:56):Text('${points.length} recorded GPS points')))),
   Text(message,style:const TextStyle(color:brandGreen)),
+  if(rejectedGpsPoints>0)Text('Ignored $rejectedGpsPoints weak or implausible GPS readings. Keep the phone outdoors with a clear view of the sky.',style:const TextStyle(fontSize:12,color:Colors.deepOrange)),
   if(!measuring)FilledButton.icon(onPressed:saving?null:start,icon:const Icon(Icons.play_arrow),label:Text(measurementType=='area'?'Start area measurement':'Start distance measurement')),
-  if(measuring)FilledButton.icon(onPressed:finish,icon:const Icon(Icons.stop),label:const Text('Finish and save')),
+  if(measuring)...[
+   FilledButton.icon(onPressed:finish,icon:const Icon(Icons.stop),label:const Text('Finish and save')),
+   TextButton.icon(onPressed:()async{final discard=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Discard measurement?'),content:const Text('The current GPS points will be cleared and not saved.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Keep measuring')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Discard'))]));if(discard==true&&mounted){await tracking?.cancel();tracking=null;setState(()=>{measuring=false,points.clear(),message='Measurement discarded. You can start again.'});}},icon:const Icon(Icons.delete_outline),label:const Text('Discard measurement')),
+  ],
   if(saving)const Center(child:CircularProgressIndicator()),
+  if(savedMeasurements.isNotEmpty)...[
+   const Divider(height:28),
+   const Text('Recent saved measurements',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+   ...savedMeasurements.map((r){final area=(r['area_acres'] as num?)?.toDouble()??0.0;final distance=(r['distance_m'] as num?)?.toDouble()??0.0;final isArea=r['measurement_type']=='area';final synced=r['sync_status']=='synced';final date=DateTime.tryParse((r['measured_at']??'').toString())?.toLocal();return Card(child:ListTile(leading:Icon(isArea?Icons.crop_square:Icons.route,color:brandGreen),title:Text(isArea?'${area.toStringAsFixed(3)} acres • ${(area*4046.8564224).toStringAsFixed(0)} m²':'${distance.toStringAsFixed(1)} m • ${(distance/1000).toStringAsFixed(3)} km'),subtitle:Text('${date==null?'Date unavailable':date.toString().split('.').first} • ${r['point_count']??0} GPS points'),trailing:Icon(synced?Icons.cloud_done_outlined:Icons.cloud_upload_outlined,color:synced?brandGreen:Colors.deepOrange)));}),
+  ],
   const Text('GPS measurements are operational estimates, not certified legal surveys. Tree cover, buildings and poor satellite signal can affect accuracy. The route distance follows recorded GPS points and is not a straight-line estimate.',style:TextStyle(fontSize:12,color:Colors.black54)),
  ]);
 }
@@ -6541,22 +6582,33 @@ class _HomeShellState extends State<HomeShell> {
         ])),
       ]),
       bottomNavigationBar: wide ? null : NavigationBar(
+        // Tractor Services is a primary destination, not buried in More.
         selectedIndex: accountant && !director && !branchManager
             ? index
             : director
-                ? (index == 0 ? 0 : index == 1 ? 1 : index == 4 ? 2 : index == 2 ? 3 : index == 3 ? 4 : 5)
-                : (index < 4 ? index : 4),
+                ? (index == 0 ? 0 : index == 1 ? 1 : index == 4 ? 2 : index == 2 ? 3 : index == 3 ? 4 : index == 5 ? 5 : 6)
+                : (index == 5 ? 4 : index < 4 ? index : 5),
         onDestinationSelected: accountant && !director && !branchManager
             ? selectPage
             : director
                 ? (v) {
                     if (v == 5) {
+                      selectPage(5);
+                    } else if (v == 6) {
                       openMoreMenu();
                     } else {
                       selectPage(const [0, 1, 4, 2, 3][v]);
                     }
                   }
-                : (v) { if (v == 4) { openMoreMenu(); } else { selectPage(v); } },
+                : (v) {
+                    if (v == 4) {
+                      selectPage(5);
+                    } else if (v == 5) {
+                      openMoreMenu();
+                    } else {
+                      selectPage(v);
+                    }
+                  },
         destinations: accountant && !director && !branchManager ? const [
           NavigationDestination(icon: Icon(Icons.dashboard), label: 'Dashboard'),
           NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Stock'),
@@ -6567,12 +6619,14 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.people), label: 'Customers'),
           NavigationDestination(icon: Icon(Icons.point_of_sale), label: 'Sales'),
           NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Stock'),
+          NavigationDestination(icon: Icon(Icons.agriculture), label: 'Tractor'),
           NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
         ] : const [
           NavigationDestination(icon: Icon(Icons.dashboard), label: 'Dashboard'),
           NavigationDestination(icon: Icon(Icons.add_shopping_cart), label: 'Purchases'),
           NavigationDestination(icon: Icon(Icons.point_of_sale), label: 'Sales'),
           NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Stock'),
+          NavigationDestination(icon: Icon(Icons.agriculture), label: 'Tractor'),
           NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
         ],
       ),

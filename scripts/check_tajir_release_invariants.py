@@ -91,6 +91,41 @@ checks = {
     "receipt generation remains present": (
         "showTajirReceipt" in app and "receiptNumber" in app
     ),
+    "tractor services are directly reachable from the mobile primary navigation": (
+        "NavigationDestination(icon: Icon(Icons.agriculture), label: 'Tractor')" in app
+        and "if (v == 4) {\n                      selectPage(5);" in app
+        and "if (v == 5) {\n                      selectPage(5);" in app
+    ),
+    "independent customer land measurements do not require a tractor assignment": (
+        "if(assignment!=null){ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();}" in app
+        and "if(record['owner_profile_id']!=null)" in app
+        and "from('land_measurements').upsert(legacy)" in app
+    ),
+    "GPS farm measurements register or match a shared farm and retry offline": (
+        "tajir_register_or_match_farm" in app
+        and "'farm_id':row['farm_id']" in app
+        and "'farm_id':record['farm_id']" in app
+        and "'p_service_booking_id':serviceBookingId" in app
+    ),
+    "farm deduplication is server-serialized and keeps service jobs independent": (
+        "create table if not exists public.tajir_farms" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+        and "pg_advisory_xact_lock" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+        and "add column if not exists farm_id" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+        and "tractor_service_jobs" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+        and "tractor_owner_service_bookings" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+    ),
+    "GPS measurement requests precise fixes and rejects weak or implausible samples": (
+        "LocationAccuracy.bestForNavigation" in app
+        and "p.accuracy>25" in app
+        and "metres/seconds>80" in app
+        and "openLocationSettings()" in app
+        and "openAppSettings()" in app
+    ),
+    "offline measurement retries legacy and owner-linked records independently": (
+        "var rowSynced=true;" in app
+        and "try{await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);}catch(_){rowSynced=false;}" in app
+        and "await Supabase.instance.client.from('land_measurements').upsert(legacy);" in app
+    ),
 }
 
 failed = [name for name, passed in checks.items() if not passed]
