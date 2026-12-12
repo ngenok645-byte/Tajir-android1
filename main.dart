@@ -3587,8 +3587,14 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    for(var i=0;i<rows.length;i++){if(rows[i]['sync_status']=='synced')continue;try{
     final row=rows[i];
     var rowSynced=true;
+    if(row['measurement_type']=='area' && row['farm_id']==null){
+     try{
+      final farmResult=await Supabase.instance.client.rpc('tajir_register_or_match_farm',params:{'p_boundary':row['points'],'p_area_m2':row['area_m2'],'p_perimeter_m':row['perimeter_m']});
+      if(farmResult is Map && farmResult['farm_id']!=null){row['farm_id']=farmResult['farm_id'].toString();changed=true;}else{rowSynced=false;}
+     }catch(_){rowSynced=false;}
+    }
     if(row['owner_profile_id']!=null){
-     final shared=<String,dynamic>{'id':row['id'],'owner_profile_id':row['owner_profile_id'],'measured_by_user_id':row['measured_by_user_id'],'service_booking_id':row['service_booking_id'],'measurement_type':row['measurement_type'],'distance_m':row['distance_m'],'distance_km':row['distance_km'],'area_m2':row['area_m2'],'area_acres':row['area_acres'],'perimeter_m':row['perimeter_m'],'points':row['points'],'point_count':row['point_count'],'max_accuracy_m':row['max_accuracy_m'],'measured_at':row['measured_at']};
+     final shared=<String,dynamic>{'id':row['id'],'farm_id':row['farm_id'],'owner_profile_id':row['owner_profile_id'],'measured_by_user_id':row['measured_by_user_id'],'service_booking_id':row['service_booking_id'],'measurement_type':row['measurement_type'],'distance_m':row['distance_m'],'distance_km':row['distance_km'],'area_m2':row['area_m2'],'area_acres':row['area_acres'],'perimeter_m':row['perimeter_m'],'points':row['points'],'point_count':row['point_count'],'max_accuracy_m':row['max_accuracy_m'],'measured_at':row['measured_at']};
      try{await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);}catch(_){rowSynced=false;}
     }
     try{
@@ -3662,17 +3668,24 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
     if(assignment!=null){ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();}
      }
    }
-   final record={'id':id,'user_id':user.id,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
+   final record={'id':id,'user_id':user.id,'farm_id':null,'owner_profile_id':ownerProfileId,'measured_by_user_id':user.id,'service_booking_id':serviceBookingId,'measurement_type':measurementType,'distance_m':distance,'distance_km':distance/1000,'area_m2':areaM2,'area_acres':acres,'perimeter_m':measurementType=='area'?perimeter:0.0,'points':coords,'point_count':points.length,'max_accuracy_m':points.map((p)=>p.accuracy).reduce((a,b)=>math.max(a,b).toDouble()),'measured_at':DateTime.now().toUtc().toIso8601String(),'sync_status':'pending'};
+   if(measurementType=='area'){
+    try{
+     final farmResult=await Supabase.instance.client.rpc('tajir_register_or_match_farm',params:{'p_boundary':coords,'p_area_m2':areaM2,'p_perimeter_m':perimeter});
+     if(farmResult is Map && farmResult['farm_id']!=null)record['farm_id']=farmResult['farm_id'].toString();
+    }catch(_){/* Keep the GPS measurement offline/pending; sync will register or match the farm later. */}
+   }
    final prefs=await SharedPreferences.getInstance(),key='tajir_land_measurements_${user.id}';
    final list=(prefs.getStringList(key)??<String>[]).map((v)=>jsonDecode(v) as Map<String,dynamic>).toList()..add(record);
    await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());
    var synced=false;try{
     if(record['owner_profile_id']!=null){
-     final shared=<String,dynamic>{'id':record['id'],'owner_profile_id':record['owner_profile_id'],'measured_by_user_id':record['measured_by_user_id'],'service_booking_id':record['service_booking_id'],'measurement_type':record['measurement_type'],'distance_m':record['distance_m'],'distance_km':record['distance_km'],'area_m2':record['area_m2'],'area_acres':record['area_acres'],'perimeter_m':record['perimeter_m'],'points':record['points'],'point_count':record['point_count'],'max_accuracy_m':record['max_accuracy_m'],'measured_at':record['measured_at']};
+     final shared=<String,dynamic>{'id':record['id'],'farm_id':record['farm_id'],'owner_profile_id':record['owner_profile_id'],'measured_by_user_id':record['measured_by_user_id'],'service_booking_id':record['service_booking_id'],'measurement_type':record['measurement_type'],'distance_m':record['distance_m'],'distance_km':record['distance_km'],'area_m2':record['area_m2'],'area_acres':record['area_acres'],'perimeter_m':record['perimeter_m'],'points':record['points'],'point_count':record['point_count'],'max_accuracy_m':record['max_accuracy_m'],'measured_at':record['measured_at']};
      await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);
     }
     final legacy=Map<String,dynamic>.from(record)..remove('owner_profile_id')..remove('measured_by_user_id')..remove('service_booking_id');
-    await Supabase.instance.client.from('land_measurements').upsert(legacy);synced=true;
+    await Supabase.instance.client.from('land_measurements').upsert(legacy);
+   synced=measurementType!='area'||record['farm_id']!=null;
    }catch(_){}
    if(synced){record['sync_status']='synced';list[list.length-1]=record;await prefs.setStringList(key,list.map((v)=>jsonEncode(v)).toList());}
    if(!mounted)return;
