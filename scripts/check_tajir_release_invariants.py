@@ -96,6 +96,23 @@ checks = {
         and "if (v == 4) {\n                      selectPage(5);" in app
         and "if (v == 5) {\n                      selectPage(5);" in app
     ),
+    "independent customer land measurements do not require a tractor assignment": (
+        "if(assignment!=null){ownerProfileId=assignment['owner_profile_id'].toString();serviceBookingId=assignment['id'].toString();}" in app
+        and "if(record['owner_profile_id']!=null)" in app
+        and "from('land_measurements').upsert(legacy)" in app
+    ),
+    "GPS measurement requests precise fixes and rejects weak or implausible samples": (
+        "LocationAccuracy.bestForNavigation" in app
+        and "p.accuracy>25" in app
+        and "metres/seconds>80" in app
+        and "openLocationSettings()" in app
+        and "openAppSettings()" in app
+    ),
+    "offline measurement retries legacy and owner-linked records independently": (
+        "var rowSynced=true;" in app
+        and "try{await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);}catch(_){rowSynced=false;}" in app
+        and "await Supabase.instance.client.from('land_measurements').upsert(legacy);" in app
+    ),
 }
 
 failed = [name for name, passed in checks.items() if not passed]
