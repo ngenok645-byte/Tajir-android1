@@ -29,7 +29,7 @@ Keep the flow straightforward for farmers and tractor operators:
 
 ## Measurement quality and record controls
 
-- Filter or flag poor-accuracy GPS samples; do not silently present weak GPS data as precise.
+- Reject GPS samples whose reported accuracy is invalid, non-positive, or worse than 20 metres; explain to the operator that they should move to an open area. This is a conservative capture filter, not proof of survey-grade accuracy.
 - Warn when the GPS trace has too few points or an implausible jump.
 - Preserve the original coordinate samples and timestamps for auditability.
 - Allow a user to discard an incomplete measurement and clearly confirm before saving.
@@ -44,7 +44,7 @@ Keep the flow straightforward for farmers and tractor operators:
 1. Walk a known rectangular test area and compare the result with a trusted reference measurement.
 2. Test a non-rectangular boundary and confirm the polygon closes correctly.
 3. Test a route and confirm segment distances add correctly.
-4. Test poor GPS accuracy, permission denied, GPS disabled and interrupted tracking.
+4. Confirm invalid/zero/negative and worse-than-20-metre GPS samples are excluded with a clear prompt; also test permission denied, GPS disabled and interrupted tracking.
 5. Save offline, force-close/restart the app, then reconnect; confirm the record syncs once and remains visible.
 6. Confirm the acreage can be returned to a tractor-service booking without unit conversion errors.
 7. Verify access separately as owner, assigned driver, authorised director and unrelated client.
