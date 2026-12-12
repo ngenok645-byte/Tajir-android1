@@ -191,4 +191,4 @@ end;
 $$;
 
 revoke all on function public.tajir_register_or_match_farm(jsonb, double precision, double precision, uuid) from public, anon;
-grant execute on function public.tajir_register_or_match_farm(jsonb, double precision, double precision) to authenticated;
+grant execute on function public.tajir_register_or_match_farm(jsonb, double precision, double precision, uuid) to authenticated;
