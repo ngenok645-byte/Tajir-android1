@@ -26,6 +26,10 @@ alter table public.land_measurements
   add column if not exists farm_id uuid references public.tajir_farms(id) on delete set null;
 alter table public.tractor_land_measurements
   add column if not exists farm_id uuid references public.tajir_farms(id) on delete set null;
+alter table public.tractor_owner_service_bookings
+  add column if not exists farm_id uuid references public.tajir_farms(id) on delete set null;
+alter table public.tractor_service_jobs
+  add column if not exists farm_id uuid references public.tajir_farms(id) on delete set null;
 
 create index if not exists land_measurements_farm_time_idx
   on public.land_measurements(farm_id, measured_at desc);
@@ -60,7 +64,8 @@ grant select on public.tajir_farms, public.tajir_farm_members to authenticated;
 create or replace function public.tajir_register_or_match_farm(
   p_boundary jsonb,
   p_area_m2 double precision,
-  p_perimeter_m double precision default 0
+  p_perimeter_m double precision default 0,
+  p_service_booking_id uuid default null
 )
 returns jsonb
 language plpgsql
@@ -78,6 +83,7 @@ declare
   v_best_overlap double precision := 0;
   v_candidate record;
   v_count integer;
+  v_booking_updated integer := 0;
 begin
   if v_user_id is null then
     raise exception 'Sign in is required to register a farm';
@@ -166,9 +172,23 @@ begin
   values (v_farm_id, v_user_id)
   on conflict (farm_id, user_id) do nothing;
 
+  if p_service_booking_id is not null then
+    update public.tractor_owner_service_bookings b
+      set farm_id = v_farm_id
+      where b.id = p_service_booking_id
+        and (b.assigned_driver_profile_id = v_user_id or exists (
+          select 1 from public.tractor_owner_profiles o
+          where o.id = b.owner_profile_id and o.profile_id = v_user_id
+        ));
+    get diagnostics v_booking_updated = row_count;
+    if v_booking_updated = 0 then
+      raise exception 'The selected tractor service booking is not assigned to this account';
+    end if;
+  end if;
+
   return jsonb_build_object('farm_id', v_farm_id, 'created', v_created);
 end;
 $$;
 
-revoke all on function public.tajir_register_or_match_farm(jsonb, double precision, double precision) from public, anon;
+revoke all on function public.tajir_register_or_match_farm(jsonb, double precision, double precision, uuid) from public, anon;
 grant execute on function public.tajir_register_or_match_farm(jsonb, double precision, double precision) to authenticated;
