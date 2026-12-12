@@ -113,7 +113,7 @@ begin
   end if;
 
   v_polygon := extensions.st_makevalid(
-    extensions.st_makepolygon(extensions.st_makeline(v_points || v_points[1]))
+    extensions.st_makepolygon(extensions.st_makeline(array_append(v_points, v_points[1])))
   );
   if extensions.st_isempty(v_polygon)
      or extensions.st_geometrytype(v_polygon) <> 'ST_Polygon'
