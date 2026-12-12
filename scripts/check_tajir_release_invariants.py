@@ -101,6 +101,19 @@ checks = {
         and "if(record['owner_profile_id']!=null)" in app
         and "from('land_measurements').upsert(legacy)" in app
     ),
+    "GPS farm measurements register or match a shared farm and retry offline": (
+        "tajir_register_or_match_farm" in app
+        and "'farm_id':row['farm_id']" in app
+        and "'farm_id':record['farm_id']" in app
+        and "'p_service_booking_id':serviceBookingId" in app
+    ),
+    "farm deduplication is server-serialized and keeps service jobs independent": (
+        "create table if not exists public.tajir_farms" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+        and "pg_advisory_xact_lock" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+        and "add column if not exists farm_id" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+        and "tractor_service_jobs" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+        and "tractor_owner_service_bookings" in read("supabase/migrations/20261212050000_tajir_shared_farm_registry_and_deduplication.sql")
+    ),
     "GPS measurement requests precise fixes and rejects weak or implausible samples": (
         "LocationAccuracy.bestForNavigation" in app
         and "p.accuracy>25" in app
