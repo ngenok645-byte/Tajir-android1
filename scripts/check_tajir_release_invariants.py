@@ -62,7 +62,7 @@ checks = {
         and "from('land_measurements').upsert" in app
     ),
     "land measurement filters invalid and weak GPS samples": (
-        "p.accuracy > 20" in app
+        "p.accuracy>20" in app
         and "GPS signal is weak" in app
     ),
     "land measurement rejects implausible GPS jumps": (
