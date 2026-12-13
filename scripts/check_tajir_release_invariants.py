@@ -124,6 +124,7 @@ checks = {
     "customer tractor bookings can reuse a member farm across independent jobs": (
         "customer_list_my_farms" in app
         and "'p_farm_id':selectedFarmId" in app
+        and "if(usesLandArea&&selectedFarmId==null)" in app
         and "Navigator.pop(context,{'acres':acres,'farm_id':record['farm_id']})" in app
         and "customer_list_my_farms" in read("supabase/migrations/20261213090000_customer_tractor_bookings_link_shared_farm.sql")
         and "farm_id" in read("supabase/migrations/20261213090000_customer_tractor_bookings_link_shared_farm.sql")

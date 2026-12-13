@@ -3817,6 +3817,7 @@ class _CustomerTractorPageState extends State<CustomerTractorPage>{
  Future<void> book()async{
   if(widget.adminPreview)return;
   if(location.text.trim().length<3||county.text.trim().isEmpty||region.text.trim().isEmpty||village.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter the farm location: County, Region and Village.')));return;}
+  if(usesLandArea&&selectedFarmId==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Measure and register this farm with GPS, or select an existing farm, before booking. This keeps all services linked to one farm record.')));return;}
   final q=double.tryParse(quantity.text.trim());
   if(q==null||q<=0){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Enter a valid quantity in $unitLabel.')));return;}
   if(quote==null){await refreshQuote();if(quote==null){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(quoteError??'A valid TAJIR-approved rate is required before booking.')));return;}}
