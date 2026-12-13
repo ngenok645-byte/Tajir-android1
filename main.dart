@@ -3693,7 +3693,7 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final summary=measurementType=='area'?'Area: ${acres.toStringAsFixed(3)} acres\\n${(areaM2/10000).toStringAsFixed(4)} hectares\\n${areaM2.toStringAsFixed(1)} m²\\nBoundary perimeter: ${perimeter.toStringAsFixed(1)} m':'Route distance: ${distance.toStringAsFixed(1)} m (${(distance/1000).toStringAsFixed(3)} km)';
    final maxAccuracy=(record['max_accuracy_m'] as num).toDouble().toStringAsFixed(1);
    setState(() { saving=false;message=synced?'Saved on this phone and synced to TAJIR.':'Saved offline. It will sync when internet returns.'; });
-   await showDialog<void>(context:context,builder:(c)=>AlertDialog(title:Text(measurementType=='area'?'Area measurement saved':'Distance measurement saved'),content:Text('$summary\\nGPS points: ${points.length}\\nMaximum recorded GPS error: $maxAccuracy m\\n${synced?'Synced':'Pending sync'}'),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Close')),if(measurementType=='area')FilledButton(onPressed:(){Navigator.pop(c);Navigator.pop(context,acres);},child:const Text('Use this area'))]));
+   await showDialog<void>(context:context,builder:(c)=>AlertDialog(title:Text(measurementType=='area'?'Area measurement saved':'Distance measurement saved'),content:Text('$summary\\nGPS points: ${points.length}\\nMaximum recorded GPS error: $maxAccuracy m\\n${synced?'Synced':'Pending sync'}'),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Close')),if(measurementType=='area')FilledButton(onPressed:(){Navigator.pop(c);Navigator.pop(context,{'acres':acres,'farm_id':record['farm_id']});},child:const Text('Use this area'))]));
   }catch(e){if(mounted)setState(() { saving=false;message='Could not save: ${friendlyError(e)}'; });}
  }
  @override void dispose(){tracking?.cancel();connectivitySub?.cancel();super.dispose();}
@@ -3779,8 +3779,8 @@ class _DirectorTractorRatesPageState extends State<DirectorTractorRatesPage>{
 
 class CustomerTractorPage extends StatefulWidget{final bool adminPreview;const CustomerTractorPage({this.adminPreview=false});@override State<CustomerTractorPage> createState()=>_CustomerTractorPageState();}
 class _CustomerTractorPageState extends State<CustomerTractorPage>{
- List<Map<String,dynamic>> tractors=[];bool busy=true,saving=false,quoting=false;
- String? tractor;String service='ploughing',transportUnit='per_trip';
+ List<Map<String,dynamic>> tractors=[];List<Map<String,dynamic>> farms=[];bool busy=true,saving=false,quoting=false;
+ String? tractor;String? selectedFarmId;String service='ploughing',transportUnit='per_trip';
  Map<String,dynamic>? quote;String? quoteError;int quoteRequest=0;
  final location=TextEditingController(),county=TextEditingController(),region=TextEditingController(),village=TextEditingController(),quantity=TextEditingController();
  DateTime date=DateTime.now().add(const Duration(days:1));
@@ -3794,6 +3794,8 @@ class _CustomerTractorPageState extends State<CustomerTractorPage>{
   if(widget.adminPreview){tractors=[];tractor=null;if(mounted)setState(()=>busy=false);return;}
   try{final r=await Supabase.instance.client.rpc('customer_list_tractor_services');tractors=List<Map<String,dynamic>>.from(r);tractor=tractors.isEmpty?null:tractors.first['tractor_id'].toString();}
   catch(_){tractors=[];tractor=null;}
+  try{final f=await Supabase.instance.client.rpc('customer_list_my_farms');farms=List<Map<String,dynamic>>.from(f);if(selectedFarmId!=null&&!farms.any((x)=>x['farm_id'].toString()==selectedFarmId))selectedFarmId=null;}
+  catch(_){farms=[];}
   if(mounted)setState(()=>busy=false);
  }
  Future<void> refreshQuote()async{
@@ -3824,7 +3826,7 @@ class _CustomerTractorPageState extends State<CustomerTractorPage>{
     'p_tractor_id':tractor,'p_service_type':service,'p_service_location':location.text.trim(),
     'p_county':county.text.trim(),'p_region':region.text.trim(),'p_village':village.text.trim(),
     'p_quantity':q,'p_pricing_unit':hasVariablePricingUnit?transportUnit:null,
-    'p_booked_for':date.toUtc().toIso8601String(),'p_notes':null
+    'p_booked_for':date.toUtc().toIso8601String(),'p_notes':null,'p_farm_id':selectedFarmId
    });
    final row=(r as List).first;final job=row['job_number'].toString();
    if(mounted){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Booking submitted: $job. Total: KES ${row['total_charge']}')));location.clear();quantity.clear();setState(()=>quote=null);}
@@ -3845,7 +3847,11 @@ class _CustomerTractorPageState extends State<CustomerTractorPage>{
   TextField(controller:village,decoration:const InputDecoration(labelText:'Village',hintText:'Select or enter village'),onChanged:(_)=>refreshQuote()),
   TextField(controller:location,decoration:const InputDecoration(labelText:'Specific farm location / directions'),onChanged:(_)=>refreshQuote()),
   TextField(controller:quantity,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:usesLandArea?'Land size (acres)':'Service quantity ($unitLabel)'),onChanged:(_)=>refreshQuote()),
-  if(usesLandArea)OutlinedButton.icon(onPressed:()=>Navigator.push<double>(context,MaterialPageRoute(builder:(_)=>const TajirLandMeasurePage())).then((value){if(value!=null&&mounted){quantity.text=value.toStringAsFixed(3);refreshQuote();}}),icon:const Icon(Icons.gps_fixed),label:const Text('Measure land with GPS')),
+  if(usesLandArea)...[
+   if(farms.isNotEmpty)DropdownButtonFormField<String>(value:selectedFarmId,items:[const DropdownMenuItem<String>(value:null,child:Text('No farm selected')),...farms.map((f)=>DropdownMenuItem<String>(value:f['farm_id'].toString(),child:Text('${((f['area_m2'] as num).toDouble()/4046.8564224).toStringAsFixed(2)} acres • ${f['farm_id'].toString().substring(0,8)}')))],onChanged:(v)=>setState(()=>selectedFarmId=v),decoration:const InputDecoration(labelText:'Use an existing farm (optional)')),
+   OutlinedButton.icon(onPressed:()=>Navigator.push<Map<String,dynamic>>(context,MaterialPageRoute(builder:(_)=>const TajirLandMeasurePage())).then((value){if(value!=null&&mounted){final acres=(value['acres'] as num).toDouble();quantity.text=acres.toStringAsFixed(3);selectedFarmId=value['farm_id']?.toString();load();refreshQuote();}}),icon:const Icon(Icons.gps_fixed),label:const Text('Measure or register this farm with GPS')),
+   if(selectedFarmId!=null)Text('This booking will be linked to the selected farm. You can book harrowing, planting or another service against the same farm.',style:const TextStyle(fontSize:12,color:brandGreen)),
+ ],
   if(quoting)const LinearProgressIndicator(),
   if(quote!=null)Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    const Text('Automatic service calculation',style:TextStyle(fontWeight:FontWeight.bold)),
