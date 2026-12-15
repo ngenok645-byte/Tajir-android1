@@ -2791,6 +2791,10 @@ class TajirPictures {
  static const bookings='https://images.unsplash.com/photo-1506784983877-45594efa4cbe?w=900&auto=format&fit=crop&q=75';
  static const branch='https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=900&auto=format&fit=crop&q=75';
  static const orders='https://images.unsplash.com/photo-1542838132-92c53300491e?w=900&auto=format&fit=crop&q=75';
+ static const driver='https://images.unsplash.com/photo-1500595046743-cd271d694d30?w=1200&auto=format&fit=crop&q=75';
+ static const mechanic='https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?w=1200&auto=format&fit=crop&q=75';
+ static const spares='https://images.unsplash.com/photo-1581092918056-0c4c3ffd378f?w=1200&auto=format&fit=crop&q=75';
+ static const fleet='https://images.unsplash.com/photo-1592982537447-6f2a6a0c6f6b?w=1200&auto=format&fit=crop&q=75';
 }
 class TajirImageTile extends StatelessWidget {
  final String title,subtitle,imageUrl; final IconData icon; final VoidCallback onTap; final bool locked,large;
@@ -33538,6 +33542,113 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
         title: Text(name.toString()),
         subtitle: Text('${profile!['status'] ?? 'Profile'} • ${profile!['phone'] ?? ''}'),
       )));
+    }
+    final String heroTitle;
+    final String heroSubtitle;
+    final String heroImage;
+    final IconData heroIcon;
+    switch (widget.roleCode) {
+      case 'driver':
+        heroTitle = 'YOUR DRIVER DASHBOARD';
+        heroSubtitle = 'Your daily tractor jobs, farm visits and customer service in one place.';
+        heroImage = TajirPictures.driver;
+        heroIcon = Icons.local_shipping;
+        break;
+      case 'tractor_owner':
+        heroTitle = 'YOUR TRACTOR BUSINESS';
+        heroSubtitle = 'Manage your fleet, bookings, drivers, farm measurements and earnings.';
+        heroImage = TajirPictures.fleet;
+        heroIcon = Icons.agriculture;
+        break;
+      case 'mechanic':
+        heroTitle = 'MECHANIC WORKSHOP';
+        heroSubtitle = 'Manage repair assignments, service progress and spare-parts requests.';
+        heroImage = TajirPictures.mechanic;
+        heroIcon = Icons.handyman;
+        break;
+      case 'auto_spares_owner':
+        heroTitle = 'AUTO-SPARES SHOP';
+        heroSubtitle = 'Manage your spare-parts catalogue, stock and incoming customer requests.';
+        heroImage = TajirPictures.spares;
+        heroIcon = Icons.settings;
+        break;
+      default:
+        heroTitle = widget.roleName.toUpperCase();
+        heroSubtitle = 'Your TAJIR workspace.';
+        heroImage = TajirPictures.branch;
+        heroIcon = Icons.dashboard;
+    }
+    out.add(Container(
+      height: 174,
+      margin: const EdgeInsets.only(bottom: 14),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color: const Color(0xFF0E5630),
+        boxShadow: [BoxShadow(color: brandGreen.withOpacity(.18), blurRadius: 14, offset: const Offset(0, 6))],
+      ),
+      child: Stack(fit: StackFit.expand, children: [
+        Image.network(heroImage, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(color: const Color(0xFF0E5630), child: Icon(heroIcon, size: 76, color: Colors.white70))),
+        Container(decoration: BoxDecoration(gradient: LinearGradient(
+          begin: Alignment.topCenter, end: Alignment.bottomCenter,
+          colors: [Colors.black.withOpacity(.12), Colors.black.withOpacity(.82)],
+        ))),
+        Positioned(left: 18, right: 18, bottom: 16, child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('TAJIR AFRIQON', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
+            const SizedBox(height: 5),
+            Text(heroTitle, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 4),
+            Text(heroSubtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.25)),
+          ],
+        )),
+      ]),
+    ));
+    if (widget.roleCode == 'driver') {
+      out.add(TajirImageTile(
+        title: 'LAND MEASUREMENT',
+        subtitle: 'Measure the farm before starting assigned work',
+        imageUrl: TajirPictures.branch, icon: Icons.square_foot, large: true,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('TAJIR Land Measure')),
+          body: const TajirLandMeasurePage(),
+        ))),
+      ));
+    } else if (widget.roleCode == 'tractor_owner') {
+      out.add(TajirImageTile(
+        title: 'TRACTOR FLEET & BOOKINGS',
+        subtitle: 'Manage tractors, operators and service bookings',
+        imageUrl: TajirPictures.tractor, icon: Icons.agriculture, large: true,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+          TractorOwnerServiceFleetPage(profileIdOverride: widget.profileIdOverride, adminPreview: widget.adminPreview))),
+      ));
+      out.add(const SizedBox(height: 10));
+      out.add(TajirImageTile(
+        title: 'MEASURE FARM LAND',
+        subtitle: 'Record GPS farm boundaries and area',
+        imageUrl: TajirPictures.branch, icon: Icons.square_foot,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('TAJIR Land Measure')),
+          body: const TajirLandMeasurePage(),
+        ))),
+      ));
+    } else if (widget.roleCode == 'mechanic') {
+      out.add(TajirImageTile(
+        title: 'REPAIR JOBS',
+        subtitle: 'Refresh assigned repairs and update job progress below',
+        imageUrl: TajirPictures.mechanic, icon: Icons.handyman, large: true,
+        onTap: load,
+      ));
+    } else if (widget.roleCode == 'auto_spares_owner') {
+      out.add(TajirImageTile(
+        title: 'ADD SPARE PARTS',
+        subtitle: 'List parts and update your shop inventory',
+        imageUrl: TajirPictures.spares, icon: Icons.settings, large: true,
+        onTap: widget.adminPreview || profile == null || profile!['status'] != 'approved' ? load : addSparePart,
+      ));
     }
     switch (widget.roleCode) {
       case 'tractor_owner':
