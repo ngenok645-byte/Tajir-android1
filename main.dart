@@ -33533,6 +33533,30 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
     );
   }
 
+  Future<void> openMySellerDashboard() async {
+    if (busy || widget.adminPreview) return;
+    setState(() => busy = true);
+    try {
+      await db.rpc('ensure_my_marketplace_seller_account');
+      final customer = await db.from('customers')
+        .select('id,profile_id,full_name,phone,email,active,marketplace_can_buy,marketplace_can_sell')
+        .eq('profile_id', uid).eq('active', true).maybeSingle();
+      if (customer == null || customer['marketplace_can_sell'] != true) {
+        throw const FormatException('Seller access could not be enabled. Please contact TAJIR support.');
+      }
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) =>
+        CustomerMarketPage(customer: Map<String,dynamic>.from(customer), mode: 'sell')));
+      if (mounted) await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(e))),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   List<Widget> workspaceContent() {
     final out = <Widget>[];
     if (profile != null) {
@@ -33547,6 +33571,17 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
     final String heroSubtitle;
     final String heroImage;
     final IconData heroIcon;
+    if (!widget.adminPreview) {
+      out.add(TajirImageTile(
+        title: 'SELL PRODUCTS',
+        subtitle: 'Open your seller dashboard, list products, manage offers and respond to orders',
+        imageUrl: TajirPictures.sell,
+        icon: Icons.storefront,
+        large: true,
+        onTap: busy ? () {} : openMySellerDashboard,
+      ));
+      out.add(const SizedBox(height: 10));
+    }
     switch (widget.roleCode) {
       case 'driver':
         heroTitle = 'YOUR DRIVER DASHBOARD';
