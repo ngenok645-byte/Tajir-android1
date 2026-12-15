@@ -675,15 +675,17 @@ class TajirNotificationConversationPage extends StatefulWidget {
 
 class _TajirNotificationConversationPageState extends State<TajirNotificationConversationPage> {
   final TextEditingController replyController = TextEditingController();
+  final ImagePicker picker = ImagePicker();
+  final SupabaseClient db = Supabase.instance.client;
   bool sending = false;
 
   Future<void> sendReply() async {
     final message = replyController.text.trim();
-    final userId = Supabase.instance.client.auth.currentUser?.id;
+    final userId = db.auth.currentUser?.id;
     if (message.isEmpty || userId == null || sending) return;
     setState(() => sending = true);
     try {
-      await Supabase.instance.client.from('notification_replies').insert({
+      await db.from('notification_replies').insert({
         'notification_id': widget.notificationId,
         'sender_user_id': userId,
         'recipient_user_id': widget.otherUserId,
@@ -700,6 +702,71 @@ class _TajirNotificationConversationPageState extends State<TajirNotificationCon
     }
   }
 
+  Future<void> sendPhoto() async {
+    if (sending) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.camera_alt_outlined, color: brandGreen),
+            title: const Text('Take Photo'),
+            onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined, color: brandGreen),
+            title: const Text('Choose from Gallery'),
+            onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+          ),
+        ]),
+      ),
+    );
+    if (source == null || !mounted) return;
+    setState(() => sending = true);
+    try {
+      final picked = await picker.pickImage(source: source, imageQuality: 78, maxWidth: 1600);
+      if (picked == null) return;
+      final lower = picked.name.toLowerCase();
+      final ext = lower.endsWith('.png') ? 'png' : lower.endsWith('.webp') ? 'webp' : 'jpg';
+      final mime = ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg';
+      final path = '${widget.notificationId}/${DateTime.now().microsecondsSinceEpoch}.$ext';
+      await db.storage.from('tajir-direct-chat').uploadBinary(
+        path,
+        await picked.readAsBytes(),
+        fileOptions: FileOptions(contentType: mime, upsert: false),
+      );
+      await db.from('notification_replies').insert({
+        'notification_id': widget.notificationId,
+        'sender_user_id': db.auth.currentUser!.id,
+        'recipient_user_id': widget.otherUserId,
+        'message': '',
+        'image_path': path,
+      });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not send photo: ${friendlyError(e)}')),
+      );
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Widget replyImage(String path) => FutureBuilder<String>(
+    future: db.storage.from('tajir-direct-chat').createSignedUrl(path, 3600),
+    builder: (context, snapshot) => snapshot.hasData
+      ? ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.network(
+            snapshot.data!, width: 230, height: 190, fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Text('Photo unavailable'),
+          ),
+        )
+      : const SizedBox(
+          width: 230, height: 90,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+  );
+
   @override
   void dispose() {
     replyController.dispose();
@@ -708,18 +775,19 @@ class _TajirNotificationConversationPageState extends State<TajirNotificationCon
 
   @override
   Widget build(BuildContext context) {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
+    final userId = db.auth.currentUser?.id;
     if (userId == null) return const Scaffold(body: Center(child: Text('Please sign in again.')));
-    final stream = Supabase.instance.client.from('notification_replies')
+    final stream = db.from('notification_replies')
       .stream(primaryKey: ['id'])
       .eq('notification_id', widget.notificationId)
       .order('created_at', ascending: true);
     return Scaffold(
-      appBar: AppBar(title: Text('Reply', maxLines: 1, overflow: TextOverflow.ellipsis)),
+      appBar: AppBar(title: Text(widget.conversationTitle, maxLines: 1, overflow: TextOverflow.ellipsis)),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Text(widget.conversationTitle, style: const TextStyle(fontWeight: FontWeight.bold)),
+          child: Text('Private TAJIR conversation • Share photos when needed.',
+            style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
         ),
         Expanded(child: StreamBuilder<List<Map<String, dynamic>>>(
           stream: stream,
@@ -736,6 +804,8 @@ class _TajirNotificationConversationPageState extends State<TajirNotificationCon
               itemBuilder: (context, index) {
                 final row = rows[index];
                 final mine = row['sender_user_id']?.toString() == userId;
+                final message = (row['message'] ?? '').toString();
+                final imagePath = (row['image_path'] ?? '').toString();
                 return Align(
                   alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                   child: Container(
@@ -749,8 +819,14 @@ class _TajirNotificationConversationPageState extends State<TajirNotificationCon
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(mine ? 'You' : 'Other participant',
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      const SizedBox(height: 4),
-                      Text((row['message'] ?? '').toString()),
+                      if (imagePath.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        replyImage(imagePath),
+                      ],
+                      if (message.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(message),
+                      ],
                       const SizedBox(height: 4),
                       Text((row['created_at'] ?? '').toString(),
                         style: const TextStyle(fontSize: 10, color: Colors.black54)),
@@ -762,8 +838,13 @@ class _TajirNotificationConversationPageState extends State<TajirNotificationCon
           },
         )),
         SafeArea(top: false, child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          padding: const EdgeInsets.fromLTRB(8, 8, 12, 12),
           child: Row(children: [
+            IconButton(
+              onPressed: sending ? null : sendPhoto,
+              tooltip: 'Take or attach a photo',
+              icon: const Icon(Icons.photo_camera_outlined, color: brandGreen),
+            ),
             Expanded(child: TextField(
               controller: replyController,
               minLines: 1,
