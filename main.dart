@@ -1246,7 +1246,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     final session = auth.currentSession;
     final savedPin = await readTajirLocalUnlockPin();
     if (!mounted) return;
-    if (session != null && (savedPin == null || !RegExp(r'^\d{4})) {
+    if (session != null && (savedPin == null || !RegExp(r'^\d{4}$').hasMatch(savedPin))) {
       // Fail closed: a restored server session must never bypass the local PIN.
       await auth.signOut();
       if (!mounted) return;
