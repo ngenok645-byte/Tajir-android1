@@ -2544,6 +2544,31 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
   if(mounted)setState(()=>busy=false);
  }
 
+ Future<void> openSellerWorkspace() async {
+  if (busy || widget.adminPreview) return;
+  if (c?['marketplace_can_sell'] == true) {
+    setState(() => selectedSection = 1);
+    return;
+  }
+  setState(() => busy = true);
+  try {
+    await Supabase.instance.client.rpc('ensure_my_marketplace_seller_account');
+    final row = await Supabase.instance.client.from('customers')
+      .select('id,profile_id,full_name,phone,email,active,marketplace_can_buy,marketplace_can_sell')
+      .eq('profile_id', widget.profileIdOverride ?? Supabase.instance.client.auth.currentUser!.id)
+      .eq('active', true).maybeSingle();
+    if (row == null || row['marketplace_can_sell'] != true) {
+      throw const FormatException('Seller access could not be enabled. Contact TAJIR support.');
+    }
+    if (!mounted) return;
+    setState(() { c = Map<String,dynamic>.from(row); selectedSection = 1; error = null; });
+  } catch (e) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+  } finally {
+    if (mounted) setState(() => busy = false);
+  }
+ }
+
  Future<void> directorEditCustomerAccount() async {
   if(!widget.adminPreview||widget.profileIdOverride==null||c==null||busy)return;
   final name=TextEditingController(text:(c!['full_name']??'').toString());
@@ -31666,7 +31691,7 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
     const SizedBox(width:8),
     Expanded(child:homeTile(title:'BUY FROM FARMERS',subtitle:'Browse farmer offers at TAJIR-approved prices',imageUrl:TajirPictures.buy,icon:Icons.storefront_outlined,section:6))
    ]),
-   if(sell)homeTile(title:'SELL PRODUCTS',subtitle:'List products and manage your selling activity',imageUrl:TajirPictures.sell,icon:Icons.storefront_outlined,section:1,large:true),
+   TajirImageTile(title:'SELL PRODUCTS',subtitle:sell?'List products and manage your selling activity':'Activate your seller workspace, list products and manage orders',imageUrl:TajirPictures.sell,icon:Icons.storefront_outlined,large:true,onTap:openSellerWorkspace),
    const SizedBox(height:10),
    homeTile(title:'TRACTOR & MACHINERY SERVICES',subtitle:'Book ploughing, planting, harvesting and more',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,section:3,large:true),
    const SizedBox(height:10),
