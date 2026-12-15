@@ -2663,7 +2663,7 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
     const SizedBox(width:8),
     Expanded(child:homeTile(title:'BUY FROM FARMERS',subtitle:'Browse farmer offers at TAJIR-approved prices',imageUrl:TajirPictures.buy,icon:Icons.storefront_outlined,section:6))
    ]),
-   if(sell)homeTile(title:'SELL PRODUCTS',subtitle:'List products and manage your selling activity',imageUrl:TajirPictures.sell,icon:Icons.storefront_outlined,section:1,large:true),
+   if(!widget.adminPreview)TajirImageTile(title:'SELL PRODUCTS',subtitle:'Open your seller dashboard, list products and manage orders',imageUrl:TajirPictures.sell,icon:Icons.storefront_outlined,large:true,onTap:openSellerDashboard),
    const SizedBox(height:10),
    homeTile(title:'TRACTOR & MACHINERY SERVICES',subtitle:'Book ploughing, planting, harvesting and more',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,section:3,large:true),
    const SizedBox(height:10),
@@ -31527,6 +31527,24 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
    if(mounted)setState(()=>c=Map<String,dynamic>.from(r));
   }catch(e){if(mounted)setState(()=>error=friendlyError(e));}
   if(mounted)setState(()=>busy=false);
+ }
+
+ Future<void> openSellerDashboard() async {
+  if(widget.adminPreview||busy)return;
+  setState(()=>busy=true);
+  try{
+   await Supabase.instance.client.rpc('ensure_my_marketplace_seller_account');
+   await load();
+   if(!mounted)return;
+   if(c==null||c!['marketplace_can_sell']!=true){
+    throw const FormatException('Seller access could not be enabled. Please contact TAJIR support.');
+   }
+   setState(()=>selectedSection=1);
+  }catch(e){
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(friendlyError(e))));
+  }finally{
+   if(mounted)setState(()=>busy=false);
+  }
  }
 
  Future<void> directorEditCustomerAccount() async {
