@@ -32456,10 +32456,31 @@ class _MarketplaceChatPageState extends State<MarketplaceChatPage> {
 
   Future<void> sendImage() async {
     if (sending) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined, color: brandGreen),
+              title: const Text('Take Photo'),
+              onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined, color: brandGreen),
+              title: const Text('Choose from Gallery'),
+              onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
     setState(() => sending = true);
     try {
       final picked = await picker.pickImage(
-        source: ImageSource.gallery, imageQuality: 78, maxWidth: 1600,
+        source: source, imageQuality: 78, maxWidth: 1600,
       );
       if (picked == null) return;
       final lower = picked.name.toLowerCase();
