@@ -10,6 +10,7 @@ declare
   v_uid uuid := auth.uid();
   v_profile public.profiles%rowtype;
   v_customer_id uuid;
+  v_customer_active boolean;
   v_phone text;
   v_name text;
 begin
@@ -47,7 +48,7 @@ begin
     raise exception 'This phone number is already linked to another TAJIR customer account.';
   end if;
 
-  select id, active into v_customer_id
+  select id, active into v_customer_id, v_customer_active
     from public.customers
    where profile_id = v_uid
      and permanently_deleted_at is null
@@ -55,7 +56,7 @@ begin
    for update;
 
   if v_customer_id is not null then
-    if not exists (select 1 from public.customers where id = v_customer_id and active = true) then
+    if v_customer_active is distinct from true then
       raise exception 'Your marketplace account is inactive. Contact TAJIR support.';
     end if;
     update public.customers
