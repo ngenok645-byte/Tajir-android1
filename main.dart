@@ -1246,7 +1246,19 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     final session = auth.currentSession;
     final savedPin = await readTajirLocalUnlockPin();
     if (!mounted) return;
-    if (session != null && (savedPin == null || !RegExp(r'^\d{4}
+    if (session != null && (savedPin == null || !RegExp(r'^\d{4}).hasMatch(savedPin))) {
+      // Fail closed: a restored server session must never bypass the local PIN.
+      await auth.signOut();
+      if (!mounted) return;
+      setState(() { _locked = false; _securityReady = true; });
+      return;
+    }
+    setState(() {
+      _locked = session != null;
+      _securityReady = true;
+    });
+    if (session != null) _armTimer();
+  }
 
   Future<void> _restoreUnlockLockout() async {
     try {
@@ -1291,9 +1303,10 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
   Future<void> _lockIfConfigured() async {
     if (!tajirBackendConfigured || Supabase.instance.client.auth.currentSession == null) return;
     final savedPin = await readTajirLocalUnlockPin();
-    if (!mounted) return;
+    if (!mounted || savedPin == null) return;
     _idleTimer?.cancel();
-    if (savedPin == null || !RegExp(r'^\d{4}
+    setState(() { _locked = true; _unlockError = null; _unlockPin.clear(); });
+  }
 
   Future<void> _unlockLocally() async {
     await _restoreUnlockLockout();
@@ -1413,16 +1426,7 @@ class _TajirSessionGuardState extends State<TajirSessionGuard> with WidgetsBindi
     behavior: HitTestBehavior.translucent,
     onPointerDown: (_) => _recordActivity(),
     onPointerSignal: (_) => _recordActivity(),
-    child: Stack(fit: StackFit.expand, children: [
-      widget.child,
-      if (!_securityReady)
-        const Positioned.fill(child: ColoredBox(
-          color: Color(0xFFF7F8F5),
-          child: Center(child: CircularProgressIndicator()),
-        )),
-      if (_securityReady && _locked)
-        Positioned.fill(child: _buildLockScreen()),
-    ]),
+    child: Stack(fit: StackFit.expand, children: [widget.child, if (_locked) Positioned.fill(child: _buildLockScreen())]),
   );
 
   @override void dispose() {
