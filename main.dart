@@ -902,6 +902,7 @@ class TajirContactsPage extends StatefulWidget {
 class _TajirContactsPageState extends State<TajirContactsPage> {
   final searchController = TextEditingController();
   List<Map<String,dynamic>> linkedContacts = [];
+  List<Map<String,dynamic>> supportContacts = [];
   bool loadingContacts = true;
   @override void initState() { super.initState(); loadLinkedContacts(); }
   @override void dispose() { searchController.dispose(); super.dispose(); }
@@ -915,16 +916,28 @@ class _TajirContactsPageState extends State<TajirContactsPage> {
       final base = await db.rpc('tajir_get_linked_contact_profiles');
       final rows = <Map<String,dynamic>>[];
       rows.addAll(List<Map<String,dynamic>>.from(base));
+      try {
+        final extra = await db.rpc('tajir_get_extra_linked_contacts');
+        rows.addAll(List<Map<String,dynamic>>.from(extra));
+      } catch (_) {}
       if (isDirector) {
         final management = await db.rpc('tajir_get_director_contact_profiles');
         rows.addAll(List<Map<String,dynamic>>.from(management));
       }
+      List<Map<String,dynamic>> support = [];
+      try {
+        final result = await db.rpc('tajir_get_support_contacts');
+        support = List<Map<String,dynamic>>.from(result);
+      } catch (_) {}
       final unique = <String,Map<String,dynamic>>{};
       for (final row in rows) {
         final id = (row['profile_id'] ?? '').toString();
         if (id.isNotEmpty) unique[id] = row;
       }
-      if (mounted) setState(() => linkedContacts = unique.values.toList());
+      if (mounted) setState(() {
+        linkedContacts = unique.values.toList();
+        supportContacts = support;
+      });
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not load linked contacts. Pull down to retry.')),
@@ -933,6 +946,34 @@ class _TajirContactsPageState extends State<TajirContactsPage> {
       if (mounted) setState(() => loadingContacts = false);
     }
   }
+  Future<void> startConversation(Map<String,dynamic> contact) async {
+    final recipientId = (contact['profile_id'] ?? '').toString();
+    if (recipientId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This contact is available by phone only.')),
+      );
+      return;
+    }
+    try {
+      final notificationId = await Supabase.instance.client.rpc(
+        'tajir_start_direct_conversation',
+        params: {'p_recipient_user_id': recipientId},
+      );
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => TajirNotificationConversationPage(
+          notificationId: notificationId.toString(),
+          otherUserId: recipientId,
+          conversationTitle: (contact['display_name'] ?? 'TAJIR conversation').toString(),
+        ),
+      ));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open conversation: ${friendlyError(e)}')),
+      );
+    }
+  }
+
   void openContact(Map<String,dynamic> contact) {
     final name = (contact['display_name'] ?? 'TAJIR account').toString();
     showDialog<void>(context: context, builder: (ctx) => AlertDialog(
@@ -964,8 +1005,13 @@ class _TajirContactsPageState extends State<TajirContactsPage> {
       final haystack = '${c['display_name'] ?? ''} ${c['relationship'] ?? ''} ${c['reference'] ?? ''} ${c['phone'] ?? ''}'.toLowerCase();
       return query.isEmpty || haystack.contains(query);
     }).toList();
-    final directors = TajirContactsPage.directors.where((d) =>
-      query.isEmpty || '${d['name']} ${d['phone']}'.toLowerCase().contains(query)).toList();
+    final supportRows = supportContacts.isNotEmpty
+      ? supportContacts.where((d) =>
+          query.isEmpty || '${d['display_name'] ?? ''} ${d['phone'] ?? ''}'.toLowerCase().contains(query)).toList()
+      : TajirContactsPage.directors.map((d) => <String,dynamic>{
+          'display_name': d['name'], 'phone': d['phone'], 'profile_id': '',
+        }).where((d) =>
+          query.isEmpty || '${d['display_name']} ${d['phone']}'.toLowerCase().contains(query)).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Contacts')),
       body: RefreshIndicator(
@@ -973,7 +1019,7 @@ class _TajirContactsPageState extends State<TajirContactsPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('Find the client, driver, or TAJIR contact connected to your work. Open a contact to view details and call.', style: TextStyle(color: Colors.black54)),
+            const Text('Find a person connected to your work. Use the message button to open a private chat with photo sharing, or call them directly.', style: TextStyle(color: Colors.black54)),
             const SizedBox(height: 12),
             TextField(
               controller: searchController,
@@ -1000,31 +1046,46 @@ class _TajirContactsPageState extends State<TajirContactsPage> {
                 leading: const CircleAvatar(child: Icon(Icons.person_outline)),
                 title: Text((contact['display_name'] ?? 'TAJIR account').toString()),
                 subtitle: Text((contact['relationship'] ?? 'Linked task').toString() + ((contact['reference'] ?? '').toString().isEmpty ? '' : ' • ${contact['reference']}')),
-                trailing: IconButton(
-                  tooltip: 'Call '+(contact['display_name'] ?? 'contact').toString(),
-                  onPressed: (contact['phone'] ?? '').toString().trim().isEmpty ? null : () async {
-                    try { await callTajirPhone(contact['phone'].toString()); }
-                    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
-                  },
-                  icon: const Icon(Icons.call, color: brandGreen),
-                ),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    tooltip: 'Call '+(contact['display_name'] ?? 'contact').toString(),
+                    onPressed: (contact['phone'] ?? '').toString().trim().isEmpty ? null : () async {
+                      try { await callTajirPhone(contact['phone'].toString()); }
+                      catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
+                    },
+                    icon: const Icon(Icons.call, color: brandGreen),
+                  ),
+                  IconButton(
+                    tooltip: 'Message '+(contact['display_name'] ?? 'contact').toString(),
+                    onPressed: () => startConversation(contact),
+                    icon: const Icon(Icons.chat_bubble_outline, color: brandGreen),
+                  ),
+                ]),
                 onTap: () => openContact(contact),
               ),
             )),
             const Divider(height: 28),
             const Text('TAJIR support contacts', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-            ...directors.map((d) => Card(child: ListTile(
+            ...supportRows.map((d) => Card(child: ListTile(
               leading: const CircleAvatar(child: Icon(Icons.support_agent)),
-              title: Text(d['name']!),
-              subtitle: const Text('TAJIR support'),
-              trailing: IconButton(
-                tooltip: 'Call ${d['name']}',
-                onPressed: () async {
-                  try { await callTajirPhone(d['phone']!); }
-                  catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
-                },
-                icon: const Icon(Icons.call, color: brandGreen),
-              ),
+              title: Text((d['display_name'] ?? 'TAJIR support').toString()),
+              subtitle: const Text('TAJIR support • private messages and photos'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: 'Call ${d['display_name'] ?? 'TAJIR support'}',
+                  onPressed: (d['phone'] ?? '').toString().trim().isEmpty ? null : () async {
+                    try { await callTajirPhone(d['phone'].toString()); }
+                    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)))); }
+                  },
+                  icon: const Icon(Icons.call, color: brandGreen),
+                ),
+                if ((d['profile_id'] ?? '').toString().isNotEmpty)
+                  IconButton(
+                    tooltip: 'Message ${d['display_name'] ?? 'TAJIR support'}',
+                    onPressed: () => startConversation(d),
+                    icon: const Icon(Icons.chat_bubble_outline, color: brandGreen),
+                  ),
+              ]),
             ))),
           ],
         ),
