@@ -2827,7 +2827,7 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
     const SizedBox(width:8),
     Expanded(child:homeTile(title:'BUY FROM FARMERS',subtitle:'Browse farmer offers at TAJIR-approved prices',imageUrl:TajirPictures.buy,icon:Icons.storefront_outlined,section:6))
    ]),
-   TajirImageTile(title:'SELL PRODUCTS',subtitle:sell?'List products and manage your selling activity':'Activate your seller workspace, list products and manage orders',imageUrl:TajirPictures.sell,icon:Icons.storefront_outlined,large:true,onTap:openSellerWorkspace),
+   TajirImageTile(title:'SELL PRODUCTS',subtitle:sell?'List products and manage your selling activity':'Activate your seller workspace, list products and manage orders',imageUrl:TajirPictures.sell,icon:Icons.storefront_outlined,large:true,onTap:openSellerDashboard),
    const SizedBox(height:10),
    homeTile(title:'TRACTOR & MACHINERY SERVICES',subtitle:'Book ploughing, planting, harvesting and more',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,section:3,large:true),
    const SizedBox(height:10),
@@ -2955,6 +2955,10 @@ class TajirPictures {
  static const bookings='https://images.unsplash.com/photo-1506784983877-45594efa4cbe?w=900&auto=format&fit=crop&q=75';
  static const branch='https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=900&auto=format&fit=crop&q=75';
  static const orders='https://images.unsplash.com/photo-1542838132-92c53300491e?w=900&auto=format&fit=crop&q=75';
+ static const driver='https://images.unsplash.com/photo-1501706362039-c06b2d715385?w=1200&auto=format&fit=crop&q=75';
+ static const fleet='https://images.unsplash.com/photo-1530267981375-f0de937f5f13?w=1200&auto=format&fit=crop&q=75';
+ static const mechanic='https://images.unsplash.com/photo-1487754180451-c456f719a1fc?w=1200&auto=format&fit=crop&q=75';
+ static const spares='https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?w=1200&auto=format&fit=crop&q=75';
 }
 class TajirImageTile extends StatelessWidget {
  final String title,subtitle,imageUrl; final IconData icon; final VoidCallback onTap; final bool locked,large;
