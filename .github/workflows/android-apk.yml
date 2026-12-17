@@ -150,13 +150,13 @@ jobs:
           patched = []
           for path in settings_files:
               source = path.read_text()
-              pm = re.search(r"pluginManagement\\s*\\{", source)
+              pm = re.search(r"pluginManagement\s*\{", source)
               if not pm:
                   continue
               pm_open = source.find("{", pm.start())
               pm_end = matching_brace(source, pm_open)
               pm_block = source[pm_open + 1:pm_end]
-              repos = re.search(r"repositories\\s*\\{", pm_block)
+              repos = re.search(r"repositories\s*\{", pm_block)
               if repos:
                   repos_open = pm_open + 1 + repos.end() - 1
                   repos_end = matching_brace(source, repos_open)
