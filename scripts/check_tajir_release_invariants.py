@@ -15,7 +15,7 @@ def read(path: str) -> str:
         raise SystemExit(f"FAIL: required source file is missing: {path}")
     return file.read_text(encoding="utf-8")
 
-app = read("main.dart")
+app = read("native/lib/main.dart")
 customer = read("supabase/functions/tajir-customer-register/index.ts")
 provider = read("supabase/functions/tajir-provider-register/index.ts")
 identity_migration = read(

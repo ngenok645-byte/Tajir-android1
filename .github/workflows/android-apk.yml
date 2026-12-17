@@ -40,35 +40,24 @@ jobs:
         with:
           channel: stable
 
-      - name: Extract TAJIR Flutter app
+      - name: Verify checked-in native Flutter source
         run: |
-          python - <<'PY'
-          import zipfile
-          from pathlib import Path
-          import shutil
-          source = Path("/tmp/tajir_source")
-          source.mkdir(parents=True, exist_ok=True)
-          with zipfile.ZipFile("TAJIR_flutter_app.zip") as z:
-              z.extractall(source)
-          matches = list(source.rglob("pubspec.yaml"))
-          if not matches:
-              raise SystemExit("ERROR: pubspec.yaml not found")
-          app_folder = matches[0].parent
-          shutil.copytree(app_folder, Path("TAJIR_flutter_app"), dirs_exist_ok=True)
-          print("Flutter source extracted successfully.")
-          PY
+          set -euo pipefail
+          test -s native/pubspec.yaml
+          test -s native/lib/main.dart
+          grep -q 'class TajirApp' native/lib/main.dart
+          if grep -Eq 'webview_flutter|WebViewWidget' native/lib/main.dart; then
+            echo "A WebView container was detected in the native app entry point."
+            exit 1
+          fi
+          echo "Verified: native/lib/main.dart is the single native Flutter entry point."
 
-      - name: Apply TAJIR application entry point
-        run: |
-          test -f main.dart
-          test -f TAJIR_flutter_app/lib/main.dart
-          cp main.dart TAJIR_flutter_app/lib/main.dart
 
       - name: Check critical TAJIR release source invariants
         run: python scripts/check_tajir_release_invariants.py
 
       - name: Prepare Flutter Android project
-        working-directory: TAJIR_flutter_app
+        working-directory: native
         run: |
           rm -rf android
           flutter create . --platforms=android --org com.tajirfresh --project-name tajir_app
@@ -86,9 +75,9 @@ jobs:
       - name: Verify native Flutter app and reject WebView wrapper
         run: |
           set -euo pipefail
-          test -s TAJIR_flutter_app/lib/main.dart
-          grep -q 'class TajirApp' TAJIR_flutter_app/lib/main.dart
-          if grep -Eq 'webview_flutter|WebViewWidget' TAJIR_flutter_app/lib/main.dart; then
+          test -s native/lib/main.dart
+          grep -q 'class TajirApp' native/lib/main.dart
+          if grep -Eq 'webview_flutter|WebViewWidget' native/lib/main.dart; then
             echo "A WebView container was detected in the native app entry point."
             exit 1
           fi
@@ -105,7 +94,7 @@ jobs:
           raw = base64.b64decode(encoded, validate=True)
           from io import BytesIO
           source = Image.open(BytesIO(raw)).convert("RGBA")
-          res = Path("TAJIR_flutter_app/android/app/src/main/res")
+          res = Path("native/android/app/src/main/res")
           densities = {"mipmap-mdpi":48, "mipmap-hdpi":72, "mipmap-xhdpi":96, "mipmap-xxhdpi":144, "mipmap-xxxhdpi":192}
           for folder, size in densities.items():
               target = res / folder
@@ -115,7 +104,7 @@ jobs:
               foreground = target / "ic_launcher_foreground.png"
               if foreground.exists():
                   icon.save(foreground, optimize=True)
-          manifest = Path("TAJIR_flutter_app/android/app/src/main/AndroidManifest.xml")
+          manifest = Path("native/android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
           if 'android:icon="@mipmap/ic_launcher"' not in text:
               text = text.replace('<application', '<application android:icon="@mipmap/ic_launcher"', 1)
@@ -123,7 +112,7 @@ jobs:
           print("TAJIR launcher icon installed in all Android density folders.")
           PY
       - name: Ensure Android plugin dependencies resolve from Maven Central
-        working-directory: TAJIR_flutter_app
+        working-directory: native
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -159,7 +148,7 @@ jobs:
           PY
 
       - name: Install TAJIR update-link platform channel
-        working-directory: TAJIR_flutter_app
+        working-directory: native
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -331,7 +320,7 @@ jobs:
           label = re.search(r'android:label="[^"]+"', source)
           if not label:
               raise SystemExit("Generated Android app label was not found")
-          source = source[:label.start()] + 'android:label="TAJIR"' + source[label.end():]
+          source = source[:label.start()] + 'android:label="TAJIR AFRIQON"' + source[label.end():]
           permissions = [
               "android.permission.INTERNET",
               "android.permission.ACCESS_NETWORK_STATE",
@@ -351,8 +340,13 @@ jobs:
           print("Android network permissions verified.")
           PY
 
-          flutter pub add geolocator shared_preferences connectivity_plus image_picker flutter_secure_storage
+          # All runtime dependencies are declared and version-constrained in native/pubspec.yaml.
           flutter pub get
+          # flutter create generates a placeholder widget_test.dart that targets a different package.
+          # Keep the TAJIR-specific V1 tests and remove only that unused template test.
+          rm -f test/widget_test.dart
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
           # Work around an Android Lint detector crash in the current toolchain.
           # This skips only the release lint analysis task; APK compilation remains enabled.
           # Disable the broken lint task across ALL Android subprojects (including plugins).
@@ -367,7 +361,7 @@ jobs:
           GRADLE
 
       - name: Build TAJIR Android APK
-        working-directory: TAJIR_flutter_app
+        working-directory: native
         env:
           SUPABASE_URL: https://zgqwjlyyinaapfmiomjo.supabase.co
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -395,7 +389,7 @@ jobs:
           exit 1
 
       - name: Verify built APK package and version
-        working-directory: TAJIR_flutter_app
+        working-directory: native
         run: |
           set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
@@ -413,12 +407,12 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.tajirfresh.tajir_app'"
           echo "$BADGING" | grep -F "versionCode='${GITHUB_RUN_NUMBER}'"
-          echo "$BADGING" | grep -F "application-label:'TAJIR'"
+          echo "$BADGING" | grep -F "application-label:'TAJIR AFRIQON'"
           echo "APK package, build number, app label and file size verified."
 
       - name: Sign TAJIR Android APK
         if: github.ref == 'refs/heads/main'
-        working-directory: TAJIR_flutter_app
+        working-directory: native
         env:
           TAJIR_KEYSTORE_BASE64: ${{ secrets.TAJIR_KEYSTORE_BASE64 }}
           TAJIR_KEYSTORE_PASSWORD: ${{ secrets.TAJIR_KEYSTORE_PASSWORD }}
@@ -467,7 +461,7 @@ jobs:
           rm -f "$KEYSTORE"
 
       - name: Generate APK SHA-256 checksum
-        working-directory: TAJIR_flutter_app
+        working-directory: native
         run: |
           set -euo pipefail
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
@@ -485,8 +479,8 @@ jobs:
         with:
           name: TAJIR-Android-APK-CI-Unsigned
           path: |
-            TAJIR_flutter_app/build/app/outputs/flutter-apk/app-release.apk
-            TAJIR_flutter_app/build/app/outputs/flutter-apk/app-release.apk.sha256
+            native/build/app/outputs/flutter-apk/app-release.apk
+            native/build/app/outputs/flutter-apk/app-release.apk.sha256
           if-no-files-found: error
 
       - name: Upload signed TAJIR Android APK
@@ -495,8 +489,8 @@ jobs:
         with:
           name: TAJIR-Android-APK
           path: |
-            TAJIR_flutter_app/build/app/outputs/flutter-apk/TAJIR-Android-v${{ github.run_number }}-signed.apk
-            TAJIR_flutter_app/build/app/outputs/flutter-apk/TAJIR-Android-v${{ github.run_number }}-signed.apk.sha256
+            native/build/app/outputs/flutter-apk/TAJIR-Android-v${{ github.run_number }}-signed.apk
+            native/build/app/outputs/flutter-apk/TAJIR-Android-v${{ github.run_number }}-signed.apk.sha256
           if-no-files-found: error
 
       - name: Publish signed versioned update release
@@ -507,6 +501,6 @@ jobs:
           name: TAJIR v${{ github.run_number }}
           generate_release_notes: true
           files: |
-            TAJIR_flutter_app/build/app/outputs/flutter-apk/TAJIR-Android-v${{ github.run_number }}-signed.apk
-            TAJIR_flutter_app/build/app/outputs/flutter-apk/TAJIR-Android-v${{ github.run_number }}-signed.apk.sha256
+            native/build/app/outputs/flutter-apk/TAJIR-Android-v${{ github.run_number }}-signed.apk
+            native/build/app/outputs/flutter-apk/TAJIR-Android-v${{ github.run_number }}-signed.apk.sha256
           overwrite_files: true

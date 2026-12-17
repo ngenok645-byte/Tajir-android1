@@ -139,7 +139,7 @@ Future<void> showTajirReceipt(
   final confirmedPaid = totalPaid ?? (status.toLowerCase() == 'verified' || status.toLowerCase() == 'paid' ? amount : 0);
   final outstanding = balance ?? ((invoiceTotal ?? amount) - confirmedPaid).clamp(0, double.infinity).toDouble();
   final lines = <String>[
-    'TAJIR GROUP LIMITED',
+    'TAJIR AFRIQON',
     'Connecting Markets. Empowering Businesses.',
     receiptType.toUpperCase(),
     'Receipt: $receiptNumber',
@@ -172,7 +172,7 @@ Future<void> showTajirReceipt(
               children: [
                 const Icon(Icons.receipt_long, color: brandGreen, size: 34),
                 const SizedBox(height: 6),
-                const Text('TAJIR GROUP LIMITED', textAlign: TextAlign.center,
+                const Text('TAJIR AFRIQON', textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: brandGreen)),
                 const Text('Connecting Markets. Empowering Businesses.',
                   textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
@@ -1097,7 +1097,7 @@ class SetupRequiredApp extends StatelessWidget {
   const SetupRequiredApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'TAJIR', theme: appTheme,
+    title: 'TAJIR AFRIQON', theme: appTheme,
     home: const Scaffold(body: Center(child: Padding(
       padding: EdgeInsets.all(28),
       child: Text('TAJIR setup required\n\nBuild with SUPABASE_URL and SUPABASE_ANON_KEY. See README.md.',
@@ -1196,7 +1196,7 @@ class _TajirAppState extends State<TajirApp> {
   // Explicit sign-out and server-side session expiry remain in force.
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'TAJIR', debugShowCheckedModeBanner: false, theme: appTheme,
+    title: 'TAJIR AFRIQON', debugShowCheckedModeBanner: false, theme: appTheme,
     builder: (context, child) => TajirSessionGuard(child: child ?? const SizedBox.shrink()),
     home: const AuthGate(),
   );
@@ -1935,7 +1935,7 @@ class AuthChoicePage extends StatelessWidget {
                         child: _accountCard(
                           context,
                           icon: Icons.admin_panel_settings_outlined,
-                          title: 'TAJIR',
+                          title: 'TAJIR AFRIQON',
                           roleColor: brandGreen,
                           subtitle: 'Secure sign-in for authorised TAJIR administrators only.',
                           onLogin: () => _openLogin(context),
@@ -7112,7 +7112,7 @@ class _DashboardPageState extends State<DashboardPage> {
       children: [
         _dashboardSummaryCard('Marketplace','Browse products',Icons.storefront,widget.onOpenItems),
         _dashboardSummaryCard('Tractor requests','Book farm services',Icons.agriculture,widget.onOpenTractor),
-        _dashboardSummaryCard('Farm records','Harvest & expenses',Icons.grass,widget.onOpenHarvest),
+        _dashboardSummaryCard('Harvest Guard','Farm, harvest, risk & research',Icons.shield_outlined,widget.onOpenHarvest),
         _dashboardSummaryCard('Business tools','Sales & finances',Icons.analytics,widget.onOpenFinancial),
       ],
     ),
@@ -7126,7 +7126,7 @@ class _DashboardPageState extends State<DashboardPage> {
         _dashboardActionTile('Buy & sell',Icons.shopping_basket,widget.onOpenItems),
         _dashboardActionTile('Tractor hire',Icons.agriculture,widget.onOpenTractor),
         _dashboardActionTile('Measure land',Icons.map_outlined,widget.onOpenTractor),
-        _dashboardActionTile('Farm records',Icons.eco,widget.onOpenHarvest),
+        _dashboardActionTile('Harvest Guard',Icons.shield_outlined,widget.onOpenHarvest),
         _dashboardActionTile('My customers',Icons.people_outline,widget.onOpenCustomers),
         _dashboardActionTile('Reports',Icons.bar_chart,widget.onOpenFinancial),
       ],
