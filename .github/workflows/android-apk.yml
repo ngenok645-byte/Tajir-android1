@@ -45,8 +45,12 @@ jobs:
           set -euo pipefail
           test -s native/pubspec.yaml
           test -s native/lib/main.dart
-          cmp -s main.dart native/lib/main.dart
-          echo "Verified: native/lib/main.dart is the single checked-in Flutter entry point."
+          grep -q 'class TajirApp' native/lib/main.dart
+          if grep -Eq 'webview_flutter|WebViewWidget' native/lib/main.dart; then
+            echo "A WebView container was detected in the native app entry point."
+            exit 1
+          fi
+          echo "Verified: native/lib/main.dart is the single native Flutter entry point."
 
 
       - name: Check critical TAJIR release source invariants
