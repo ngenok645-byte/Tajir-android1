@@ -11439,25 +11439,54 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
     final totalExpenses = _expenses.fold<double>(0, (sum, row) => sum + ((row['amount_kes'] as num?)?.toDouble() ?? 0));
     final totalBags = _harvests.fold<double>(0, (sum, row) => sum + ((row['bags'] as num?)?.toDouble() ?? 0));
     return Scaffold(
-      appBar: AppBar(title: const Text('TAJIR HARVEST')),
+      appBar: AppBar(
+        title: const Text('TAJIR HARVEST GUARD', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .2)),
+        actions: [IconButton(tooltip: 'Refresh farm records', onPressed: _loadLocal, icon: const Icon(Icons.sync_rounded)), const SizedBox(width: 4)],
+      ),
       body: RefreshIndicator(
         onRefresh: _loadLocal,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 28), children: [
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [Color(0xFF145A32), Color(0xFF2E8B57)]),
-              borderRadius: BorderRadius.circular(18),
+              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF104B2B), Color(0xFF176B3A), Color(0xFF2E8B57)]),
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: [BoxShadow(color: brandGreen.withOpacity(.20), blurRadius: 18, offset: const Offset(0, 8))],
             ),
-            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.agriculture, color: Colors.white, size: 32),
-              SizedBox(height: 8),
-              Text('Farm records that work offline', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
-              SizedBox(height: 5),
-              Text('Save farm details, field work, expenses and harvests on this phone. Internet is not required for these entries.', style: TextStyle(color: Colors.white70)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(width: 48, height: 48, decoration: BoxDecoration(color: Colors.white.withOpacity(.14), borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.agriculture_rounded, color: Color(0xFFFFD66B), size: 29)),
+                const SizedBox(width: 12),
+                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('TAJIR AFRIQON', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+                  Text('HARVEST GUARD', style: TextStyle(color: Color(0xFFFFD66B), fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                ])),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white.withOpacity(.13), borderRadius: BorderRadius.circular(20)), child: const Text('FIELD WORKSPACE', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800))),
+              ]),
+              const SizedBox(height: 20),
+              const Text('Your farm. Your records. Your growth.', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 7),
+              const Text('Manage farm details, field activities, expenses and harvest records. Save field records on this phone when you are offline.', style: TextStyle(color: Colors.white70, height: 1.4, fontSize: 13)),
+              const SizedBox(height: 15),
+              Row(children: [
+                const Icon(Icons.cloud_off_rounded, color: Color(0xFFFFD66B), size: 17),
+                const SizedBox(width: 7),
+                Text('Offline records • ${_farms.length} registered farms', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+              ]),
             ]),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 18),
+          const Text('HARVEST GUARD SERVICES', style: TextStyle(fontSize: 11, color: brandGreen, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+          const SizedBox(height: 10),
+          GridView.count(crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.48, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), children: [
+            _serviceTile('Farm Management', 'Farm profiles & field work', Icons.agriculture_rounded, true, () => _notice('Farm Management is available below. Register a farm to begin.')),
+            _serviceTile('Harvest', 'Record bags & bag weight', Icons.grass_rounded, true, () => _farms.isEmpty ? _notice('Register a farm first.') : _addEntry('harvest')),
+            _serviceTile('Research & Advisory', 'Evidence-based farm guidance', Icons.science_rounded, false, () => _moduleNotice('Research & Advisory')),
+            _serviceTile('Risk & Insurance', 'Farm risk & cover records', Icons.shield_outlined, false, () => _moduleNotice('Risk & Insurance')),
+            _serviceTile('Farm AI', 'Ask farming questions online', Icons.psychology_alt_rounded, false, () => _moduleNotice('Farm AI')),
+            _serviceTile('Receipt Reader', 'Capture and review receipts', Icons.document_scanner_rounded, false, () => _moduleNotice('Receipt Reader')),
+          ]),
+          const SizedBox(height: 16),
           if (_error != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.red)))),
           if (_saving) const LinearProgressIndicator(),
           Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -11538,6 +11567,37 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
       ),
     );
   }
+
+
+  void _moduleNotice(String module) {
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(module),
+      content: Text('$module is included in the native app plan but is not connected in this build yet. Existing farm records remain available on this phone.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+    ));
+  }
+
+  Widget _serviceTile(String title, String subtitle, IconData icon, bool available, VoidCallback onTap) => Material(
+    color: Colors.white, borderRadius: BorderRadius.circular(17),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(17), onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(17), border: Border.all(color: const Color(0xFFE3EDE5)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(.035), blurRadius: 9, offset: const Offset(0, 3))]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Row(children: [
+            Container(width: 35, height: 35, decoration: BoxDecoration(color: const Color(0xFFEAF4EC), borderRadius: BorderRadius.circular(11)), child: Icon(icon, color: brandGreen, size: 20)),
+            const Spacer(), Icon(available ? Icons.arrow_forward_rounded : Icons.lock_clock_outlined, color: available ? brandGreen : Colors.black38, size: 17),
+          ]),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+            const SizedBox(height: 3),
+            Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black54, height: 1.25)),
+          ]),
+        ]),
+      ),
+    ),
+  );
 
   Widget _registryLine(String label, dynamic value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
