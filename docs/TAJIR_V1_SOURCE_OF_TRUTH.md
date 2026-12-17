@@ -128,7 +128,7 @@ The Android app is not a WebView wrapper. AppDeploy is a product/UX reference an
 | CI | GitHub Actions: format/analyze/test, Android build, signing verification, artifact/release checks |
 | Environments | Development/staging separated from production; no demo records in production |
 
-**Repository audit finding:** The current Android workflow extracts Flutter source from TAJIR_flutter_app.zip, replaces its lib/main.dart with root main.dart, and generates the Android project during CI. This is fragile and makes source review/reproducibility difficult. The rebuild should move to a normal checked-in Flutter project (pubspec.yaml, lib/, android/, tests and assets) with one authoritative entry point. Do not discard tested business logic or signing identity without tracing it first.
+**Initial repository audit finding and rebuild action:** The original main-branch workflow extracted Flutter source from TAJIR_flutter_app.zip and overwrote its lib/main.dart with a duplicate root main.dart. On this rebuild branch, the app source has been moved into a checked-in native/ Flutter project with native/pubspec.yaml and native/lib/main.dart as the single source of truth; the duplicate WebView APK workflow and misspelled inactive workflow directory have been removed from this branch. Android scaffolding is still generated in CI for now. Before merging, the native build must pass CI and the package/signing identity must be verified. Do not discard tested business logic or signing identity without tracing it first.
 
 Set and document actual minSdk, targetSdk and compile SDK after inspecting plugin requirements and current Play policy. Keep existing Android application ID and signing certificate for upgrade compatibility unless a deliberate migration is approved.
 
