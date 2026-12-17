@@ -11271,45 +11271,73 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
     if (mounted) setState(() => _saving = false);
   }
 
-  Future<void> _addFarm() async {
-    final name = TextEditingController();
-    final location = TextEditingController();
+  Future<void> _addFarm({double? measuredAcres, String? measuredFarmId}) async {
+    final name = TextEditingController(), location = TextEditingController();
     final crop = TextEditingController();
-    final acres = TextEditingController();
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add farm'),
-        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Farm name')),
-          TextField(controller: location, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Village / location')),
-          TextField(controller: crop, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Main crop (optional)')),
-          TextField(controller: acres, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Area in acres')),
-        ])),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save farm')),
-        ],
-      ),
-    );
+    final acres = TextEditingController(text: measuredAcres?.toStringAsFixed(3) ?? '');
+    final owner = TextEditingController(), ownerPhone = TextEditingController();
+    final registrant = TextEditingController(text: tajirBackendConfigured
+      ? (Supabase.instance.client.auth.currentUser?.userMetadata?['full_name'] ?? Supabase.instance.client.auth.currentUser?.phone ?? 'TAJIR account').toString()
+      : 'Device registration');
+    final lessee = TextEditingController(), lesseePhone = TextEditingController();
+    final leaseStart = TextEditingController(), leaseEnd = TextEditingController();
+    final result = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('Register farm in TAJIR HARVEST GUARD'),
+      content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'Farm name')),
+        TextField(controller: location, decoration: const InputDecoration(labelText: 'County / village / location')),
+        TextField(controller: crop, decoration: const InputDecoration(labelText: 'Main crop (optional)')),
+        TextField(controller: acres, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Measured area (acres)')),
+        const Divider(height: 24),
+        const Align(alignment: Alignment.centerLeft, child: Text('LANDOWNER', style: TextStyle(fontWeight: FontWeight.bold))),
+        TextField(controller: owner, decoration: const InputDecoration(labelText: 'Landowner full name')),
+        TextField(controller: ownerPhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Landowner phone')),
+        const Divider(height: 24),
+        const Align(alignment: Alignment.centerLeft, child: Text('REGISTRATION & LEASE', style: TextStyle(fontWeight: FontWeight.bold))),
+        TextField(controller: registrant, decoration: const InputDecoration(labelText: 'Registered / listed by')),
+        TextField(controller: lessee, decoration: const InputDecoration(labelText: 'Current lessee (if leased)')),
+        TextField(controller: lesseePhone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Lessee contact')),
+        TextField(controller: leaseStart, decoration: const InputDecoration(labelText: 'Lease start (YYYY-MM-DD)')),
+        TextField(controller: leaseEnd, decoration: const InputDecoration(labelText: 'Lease expiry (YYYY-MM-DD)')),
+      ]))),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save farm register'))],
+    ));
     if (result == true) {
       final area = double.tryParse(acres.text.trim());
       if (name.text.trim().isEmpty || area == null || area <= 0) {
         _notice('Enter a farm name and a valid acreage.');
+      } else if (measuredFarmId != null && _farms.any((farm) => farm['measured_farm_id']?.toString() == measuredFarmId)) {
+        _notice('This measured farm is already registered. Use the existing farm record.');
       } else {
+        final auth = tajirBackendConfigured ? Supabase.instance.client.auth.currentUser : null;
         _farms.insert(0, {
-          'id': DateTime.now().microsecondsSinceEpoch.toString(),
-          'name': name.text.trim(),
-          'location': location.text.trim(),
-          'crop': crop.text.trim(),
-          'acres': area,
-          'created_at': DateTime.now().toIso8601String(),
-          'sync_status': 'pending_local',
+          'id': DateTime.now().microsecondsSinceEpoch.toString(), 'measured_farm_id': measuredFarmId,
+          'name': name.text.trim(), 'location': location.text.trim(), 'crop': crop.text.trim(), 'acres': area,
+          'landowner_name': owner.text.trim(), 'landowner_phone': ownerPhone.text.trim(),
+          'registered_by': registrant.text.trim(), 'registered_by_user_id': auth?.id,
+          'lessee_name': lessee.text.trim(), 'lessee_phone': lesseePhone.text.trim(),
+          'lease_start': leaseStart.text.trim(), 'lease_end': leaseEnd.text.trim(),
+          'lease_status': lessee.text.trim().isEmpty ? 'not_leased' : 'leased',
+          'created_at': DateTime.now().toIso8601String(), 'sync_status': 'pending_local',
         });
         await _persist();
       }
     }
-    name.dispose(); location.dispose(); crop.dispose(); acres.dispose();
+    for (final c in [name, location, crop, acres, owner, ownerPhone, registrant, lessee, lesseePhone, leaseStart, leaseEnd]) { c.dispose(); }
+  }
+
+  Future<void> _measureAndRegisterFarm() async {
+    final measured = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => Scaffold(
+      appBar: AppBar(title: const Text('TAJIR Land Measure')), body: const TajirLandMeasurePage())));
+    if (!mounted || measured == null) return;
+    final acres = (measured['acres'] as num?)?.toDouble();
+    if (acres == null || acres <= 0) return;
+    final farmId = measured['farm_id']?.toString();
+    if (farmId != null && _farms.any((farm) => farm['measured_farm_id']?.toString() == farmId)) {
+      _notice('This land is already registered. Add additional jobs to its existing farm record.'); return;
+    }
+    await _addFarm(measuredAcres: acres, measuredFarmId: farmId);
   }
 
   Future<void> _addEntry(String kind) async {
@@ -11442,7 +11470,7 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
               _metric('Harvest', '${totalBags.toStringAsFixed(1)} bags', Icons.grass),
             ]),
             const SizedBox(height: 12),
-            FilledButton.icon(onPressed: _addFarm, icon: const Icon(Icons.add_location_alt), label: const Text('Add farm')),
+            Wrap(spacing: 8, runSpacing: 8, children: [FilledButton.icon(onPressed: _addFarm, icon: const Icon(Icons.add_location_alt), label: const Text('Register farm')), OutlinedButton.icon(onPressed: _measureAndRegisterFarm, icon: const Icon(Icons.gps_fixed), label: const Text('Measure & register with GPS'))]),
           ]))),
           const SizedBox(height: 10),
           const Text('Field records', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -11455,11 +11483,22 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
           const SizedBox(height: 14),
           const Text('My farms', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           if (_farms.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No farms saved yet. Add your first farm to begin.'))),
-          ..._farms.map((farm) => Card(child: ListTile(
+          ..._farms.map((farm) => Card(child: ExpansionTile(
             leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.landscape, color: brandGreen)),
             title: Text(farm['name'].toString()),
-            subtitle: Text('${farm['location'] ?? 'Location not set'} • ${farm['crop'] ?? 'Crop not set'}'),
-            trailing: Text('${farm['acres']} acres', style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('${farm['location'] ?? 'Location not set'} • ${farm['acres']} acres • ${farm['lease_status'] == 'leased' ? 'Leased' : 'Not marked as leased'}'),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            children: [
+              _registryLine('Landowner', farm['landowner_name']),
+              _registryLine('Landowner contact', farm['landowner_phone']),
+              _registryLine('Registered / listed by', farm['registered_by']),
+              _registryLine('TAJIR account ID', farm['registered_by_user_id']),
+              _registryLine('Lessee', farm['lessee_name']),
+              _registryLine('Lessee contact', farm['lessee_phone']),
+              _registryLine('Lease period', '${farm['lease_start'] ?? ''} – ${farm['lease_end'] ?? ''}'),
+              _registryLine('Matched measurement ID', farm['measured_farm_id']),
+              _registryLine('Record status', 'Saved on this phone • pending sync'),
+            ],
           ))),
           const SizedBox(height: 12),
           const Text('Recent records', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -11499,6 +11538,14 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
       ),
     );
   }
+
+  Widget _registryLine(String label, dynamic value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(width: 138, child: Text(label, style: const TextStyle(color: Colors.black54, fontSize: 12))),
+      Expanded(child: Text(value == null || value.toString().trim().isEmpty ? 'Not provided' : value.toString(), style: const TextStyle(fontWeight: FontWeight.w500))),
+    ]),
+  );
 
   Widget _metric(String label, String value, IconData icon) => Container(
     constraints: const BoxConstraints(minWidth: 125),
