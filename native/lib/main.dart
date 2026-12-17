@@ -1097,7 +1097,7 @@ class SetupRequiredApp extends StatelessWidget {
   const SetupRequiredApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'TAJIR', theme: appTheme,
+    title: 'TAJIR AFRIQON', theme: appTheme,
     home: const Scaffold(body: Center(child: Padding(
       padding: EdgeInsets.all(28),
       child: Text('TAJIR setup required\n\nBuild with SUPABASE_URL and SUPABASE_ANON_KEY. See README.md.',
@@ -1196,7 +1196,7 @@ class _TajirAppState extends State<TajirApp> {
   // Explicit sign-out and server-side session expiry remain in force.
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'TAJIR', debugShowCheckedModeBanner: false, theme: appTheme,
+    title: 'TAJIR AFRIQON', debugShowCheckedModeBanner: false, theme: appTheme,
     builder: (context, child) => TajirSessionGuard(child: child ?? const SizedBox.shrink()),
     home: const AuthGate(),
   );
@@ -1935,7 +1935,7 @@ class AuthChoicePage extends StatelessWidget {
                         child: _accountCard(
                           context,
                           icon: Icons.admin_panel_settings_outlined,
-                          title: 'TAJIR',
+                          title: 'TAJIR AFRIQON',
                           roleColor: brandGreen,
                           subtitle: 'Secure sign-in for authorised TAJIR administrators only.',
                           onLogin: () => _openLogin(context),
