@@ -170,7 +170,7 @@ jobs:
                       ) if item not in block
                   ]
                   if additions:
-                      source = source[:repos_open + 1] + "\\n        " + "\\n        ".join(additions) + source[repos_open + 1:]
+                      source = source[:repos_open + 1] + "\n        " + "\n        ".join(additions) + source[repos_open + 1:]
               else:
                   insert_at = pm_end
                   source = source[:insert_at] + """
