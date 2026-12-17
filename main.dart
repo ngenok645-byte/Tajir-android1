@@ -11124,6 +11124,152 @@ class _PreviewHomeState extends State<PreviewHome> {
 }
 
 
+class TajirFarmAiPage extends StatefulWidget {
+  final List<Map<String, dynamic>> expenses, harvests;
+  final String? initialTool;
+  const TajirFarmAiPage({super.key, required this.expenses, required this.harvests, this.initialTool});
+  @override
+  State<TajirFarmAiPage> createState() => _TajirFarmAiPageState();
+}
+
+class _TajirFarmAiPageState extends State<TajirFarmAiPage> with SingleTickerProviderStateMixin {
+  static const String base = 'https://api-v2.appdeploy.ai/app/tajir-afriqon-one-n7w5tv';
+  late final TabController tabs;
+  final question = TextEditingController(), crop = TextEditingController(), symptoms = TextEditingController(), location = TextEditingController();
+  final picker = ImagePicker();
+  final chat = <Map<String,String>>[];
+  XFile? cropPhoto, receiptPhoto;
+  String cropResult = '', receiptResult = '', reportResult = '';
+  bool chatBusy = false, cropBusy = false, receiptBusy = false, reportBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final i = widget.initialTool == 'crop' ? 1 : widget.initialTool == 'receipt' ? 2 : widget.initialTool == 'performance' ? 3 : 0;
+    tabs = TabController(length: 4, vsync: this, initialIndex: i);
+  }
+  @override
+  void dispose() { tabs.dispose(); question.dispose(); crop.dispose(); symptoms.dispose(); location.dispose(); super.dispose(); }
+
+  Future<Map<String,dynamic>> post(String route, Map<String,dynamic> body) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final req = await client.postUrl(Uri.parse(base + '/api/farm-ai/' + route)).timeout(const Duration(seconds: 20));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode(body));
+      final res = await req.close().timeout(const Duration(seconds: 90));
+      final raw = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
+      dynamic decoded;
+      try { decoded = jsonDecode(raw); } catch (_) { decoded = <String,dynamic>{}; }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        final m = decoded is Map ? decoded : <String,dynamic>{};
+        throw Exception((m['error'] ?? m['message'] ?? 'AI service error ' + res.statusCode.toString()).toString());
+      }
+      return decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
+    } finally { client.close(force: true); }
+  }
+  String friendly(Object e) {
+    final m = e.toString().replaceFirst('Exception: ', '');
+    if (m.toLowerCase().contains('socketexception') || m.toLowerCase().contains('failed host lookup')) return 'Internet is required for AI. Connect and try again. Your farm records remain saved offline.';
+    if (m.toLowerCase().contains('timeout')) return 'The AI service took too long. Please try again.';
+    return m;
+  }
+  Future<void> ask() async {
+    final q = question.text.trim();
+    if (q.length < 5 || chatBusy) return;
+    setState(() { chat.add({'role':'user','content':q}); question.clear(); chatBusy=true; });
+    try {
+      final hist = chat.length > 1 ? chat.sublist(0,chat.length-1).take(8).toList() : <Map<String,String>>[];
+      final r = await post('ask', {'question':q,'history':hist});
+      if (mounted) setState(() => chat.add({'role':'assistant','content':(r['answer'] ?? 'No answer returned.').toString()}));
+    } catch(e) { if(mounted) setState(() => chat.add({'role':'assistant','content':friendly(e)})); }
+    finally { if(mounted) setState(() => chatBusy=false); }
+  }
+  Future<XFile?> pick() async {
+    return await picker.pickImage(source:ImageSource.camera,imageQuality:80,maxWidth:1600)
+      ?? await picker.pickImage(source:ImageSource.gallery,imageQuality:80,maxWidth:1600);
+  }
+  String mime(XFile f) {
+    final n=f.name.toLowerCase();
+    return n.endsWith('.png')?'image/png':n.endsWith('.webp')?'image/webp':'image/jpeg';
+  }
+  Future<void> diagnose() async {
+    if(cropPhoto==null || cropBusy) { setState(()=>cropResult='Take or select a crop photo first.'); return; }
+    setState(()=>cropBusy=true);
+    try {
+      final r=await post('diagnose-crop', {'imageData':base64Encode(await cropPhoto!.readAsBytes()),'mimeType':mime(cropPhoto!),'crop':crop.text,'symptoms':symptoms.text,'location':location.text});
+      if(mounted) setState(()=>cropResult=(r['diagnosis']??'No assessment returned.').toString());
+    } catch(e) { if(mounted) setState(()=>cropResult=friendly(e)); }
+    finally { if(mounted) setState(()=>cropBusy=false); }
+  }
+  Future<void> readReceipt() async {
+    if(receiptPhoto==null || receiptBusy) { setState(()=>receiptResult='Take or select a receipt photo first.'); return; }
+    setState(()=>receiptBusy=true);
+    try {
+      final r=await post('read-receipt', {'imageData':base64Encode(await receiptPhoto!.readAsBytes()),'mimeType':mime(receiptPhoto!)});
+      if(mounted) setState(()=>receiptResult=(r['result']??'No readable details returned.').toString());
+    } catch(e) { if(mounted) setState(()=>receiptResult=friendly(e)); }
+    finally { if(mounted) setState(()=>receiptBusy=false); }
+  }
+  Future<void> performance() async {
+    if(reportBusy) return;
+    setState(()=>reportBusy=true);
+    final ex=widget.expenses.map((r)=>{'item':(r['description']??r['item']??'Farm expense').toString(),'category':(r['category']??'Farm expense').toString(),'amount':r['amount_kes']??r['amount']??0,'date':(r['recorded_at']??r['date']??'').toString()}).toList();
+    final ha=widget.harvests.map((r)=>{'crop':(r['description']??r['crop']??'Unspecified crop').toString(),'bags':r['bags']??0,'pricePerBag':r['price_per_bag']??r['pricePerBag']??0,'date':(r['recorded_at']??r['date']??'').toString()}).toList();
+    final cost=ex.fold<double>(0,(v,r)=>v+((r['amount'] as num?)?.toDouble()??0));
+    final sales=ha.fold<double>(0,(v,r)=>v+(((r['bags'] as num?)?.toDouble()??0)*((r['pricePerBag'] as num?)?.toDouble()??0)));
+    try {
+      final r=await post('performance-report',{'expenses':ex,'harvests':ha,'totals':{'expenses':cost,'revenue':sales,'balance':sales-cost}});
+      if(mounted) setState(()=>reportResult=(r['report']??'No report returned.').toString());
+    } catch(e) { if(mounted) setState(()=>reportResult=friendly(e)); }
+    finally { if(mounted) setState(()=>reportBusy=false); }
+  }
+  Widget result(String s)=>Container(width:double.infinity,margin:const EdgeInsets.only(top:12),padding:const EdgeInsets.all(13),decoration:BoxDecoration(color:const Color(0xFFEAF4EC),borderRadius:BorderRadius.circular(12)),child:SelectableText(s,style:const TextStyle(height:1.4)));
+  Widget page(Widget child)=>SingleChildScrollView(padding:const EdgeInsets.all(16),child:child);
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('TAJIR FARM AI'),bottom:TabBar(controller:tabs,isScrollable:true,tabs:const [Tab(text:'Ask AI'),Tab(text:'Crop photo'),Tab(text:'Receipt'),Tab(text:'Performance')])),
+    body:Column(children:[
+      Container(width:double.infinity,color:const Color(0xFFEAF4EC),padding:const EdgeInsets.all(9),child:const Text('AI needs internet. Farm records can still be saved offline.',style:TextStyle(color:brandGreen,fontSize:12))),
+      Expanded(child:TabBarView(controller:tabs,children:[
+        page(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('Ask TAJIR Farm AI',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          const Text('Ask about crops, livestock, soil, pests, disease, fertilizer, planting, rainfall and farm costs.'),
+          Container(height:300,margin:const EdgeInsets.symmetric(vertical:12),padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:Colors.grey.shade100,borderRadius:BorderRadius.circular(12)),child:chat.isEmpty?const Center(child:Text('What is happening on your farm?')):ListView(children:chat.map((m)=>Align(alignment:m['role']=='user'?Alignment.centerRight:Alignment.centerLeft,child:Container(margin:const EdgeInsets.all(5),padding:const EdgeInsets.all(10),constraints:const BoxConstraints(maxWidth:300),decoration:BoxDecoration(color:m['role']=='user'?const Color(0xFFDCEFE0):Colors.white,borderRadius:BorderRadius.circular(10)),child:Text(m['content']??'')))).toList())),
+          TextField(controller:question,minLines:2,maxLines:4,decoration:const InputDecoration(border:OutlineInputBorder(),hintText:'Describe your farm question')),
+          const SizedBox(height:8),FilledButton(onPressed:chatBusy?null:ask,child:Text(chatBusy?'Thinking…':'Ask farm AI')),
+        ])),
+        page(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('AI crop photo diagnosis',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          TextField(controller:crop,decoration:const InputDecoration(labelText:'Crop / variety')),
+          TextField(controller:location,decoration:const InputDecoration(labelText:'Village / county')),
+          TextField(controller:symptoms,minLines:2,maxLines:4,decoration:const InputDecoration(labelText:'Symptoms noticed')),
+          OutlinedButton.icon(onPressed:cropBusy?null:()async{final f=await pick();if(mounted&&f!=null)setState(()=>cropPhoto=f);},icon:const Icon(Icons.camera_alt),label:Text(cropPhoto?.name??'Take or choose crop photo')),
+          if(cropBusy)const LinearProgressIndicator(),
+          FilledButton(onPressed:cropBusy?null:diagnose,child:Text(cropBusy?'Assessing photo…':'Diagnose crop photo')),
+          if(cropResult.isNotEmpty)result(cropResult),
+        ])),
+        page(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('AI receipt and invoice reader',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          const Text('Check extracted amounts against the original receipt before recording an expense.'),
+          OutlinedButton.icon(onPressed:receiptBusy?null:()async{final f=await pick();if(mounted&&f!=null)setState(()=>receiptPhoto=f);},icon:const Icon(Icons.document_scanner),label:Text(receiptPhoto?.name??'Take or choose receipt photo')),
+          if(receiptBusy)const LinearProgressIndicator(),
+          FilledButton(onPressed:receiptBusy?null:readReceipt,child:Text(receiptBusy?'Reading…':'Read receipt')),
+          if(receiptResult.isNotEmpty)result(receiptResult),
+        ])),
+        page(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('AI farm performance report',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          Text('Uses '+widget.expenses.length.toString()+' expense records and '+widget.harvests.length.toString()+' harvest records.'),
+          FilledButton(onPressed:reportBusy||(widget.expenses.isEmpty&&widget.harvests.isEmpty)?null:performance,child:Text(reportBusy?'Preparing…':'Generate performance report')),
+          if(reportBusy)const LinearProgressIndicator(),
+          if(reportResult.isNotEmpty)result(reportResult),
+          const Text('Harvest sale values are estimates unless prices and payments are recorded. Incomplete records are not a verified profit-and-loss statement.'),
+        ])),
+      ])),
+    ]),
+  );
+}
+
 /// Native TAJIR HARVEST field-record workspace.
 /// Records are saved locally on this device; server sync is intentionally not
 /// claimed until the production table mapping and sync policy are verified.
@@ -11409,8 +11555,10 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
             _serviceTile('Harvest', 'Record bags & bag weight', Icons.grass_rounded, true, () => _farms.isEmpty ? _notice('Register a farm first.') : _addEntry('harvest')),
             _serviceTile('Research & Advisory', 'Evidence-based farm guidance', Icons.science_rounded, false, () => _moduleNotice('Research & Advisory')),
             _serviceTile('Risk & Insurance', 'Farm risk & cover records', Icons.shield_outlined, false, () => _moduleNotice('Risk & Insurance')),
-            _serviceTile('Farm AI', 'Ask farming questions online', Icons.psychology_alt_rounded, false, () => _moduleNotice('Farm AI')),
-            _serviceTile('Receipt Reader', 'Capture and review receipts', Icons.document_scanner_rounded, false, () => _moduleNotice('Receipt Reader')),
+            _serviceTile('Farm AI', 'Ask farming questions online', Icons.psychology_alt_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => TajirFarmAiPage(expenses: _expenses, harvests: _harvests)))),
+            _serviceTile('Crop Photo Diagnosis', 'AI assessment of crop photos', Icons.camera_alt_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => TajirFarmAiPage(expenses: _expenses, harvests: _harvests, initialTool: 'crop')))),
+            _serviceTile('Receipt Reader', 'AI reads farm receipts & invoices', Icons.document_scanner_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => TajirFarmAiPage(expenses: _expenses, harvests: _harvests, initialTool: 'receipt')))),
+            _serviceTile('AI Farm Performance', 'Analyse recorded costs & harvest', Icons.query_stats_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => TajirFarmAiPage(expenses: _expenses, harvests: _harvests, initialTool: 'performance')))),
           ]),
           const SizedBox(height: 16),
           if (_error != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.red)))),
