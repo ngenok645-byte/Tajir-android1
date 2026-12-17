@@ -6889,7 +6889,7 @@ class _HomeShellState extends State<HomeShell> {
   @override Widget build(BuildContext context) {
     if (!accessLoaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (accessError != null) return const AccountAccessIssuePage();
-    final wide = MediaQuery.of(context).size.width >= 800;
+    final wide = MediaQuery.of(context).size.width >= 600;
     return Scaffold(
       appBar: AppBar(
         title: const Text('TAJIR'),
@@ -6989,7 +6989,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
         const TajirDirectorContacts(),
         Expanded(child: Row(children: [
-          if (wide) NavigationRail(selectedIndex: index, onDestinationSelected: selectPage, labelType: NavigationRailLabelType.all, destinations: List.generate(labels.length, (i) => NavigationRailDestination(icon: Icon(icons[i]), label: Text(labels[i])))),
+          if (wide) NavigationRail(minWidth: 76, minExtendedWidth: 76, selectedIndex: index, onDestinationSelected: selectPage, labelType: NavigationRailLabelType.none, destinations: List.generate(labels.length, (i) => NavigationRailDestination(icon: Tooltip(message: labels[i], child: Icon(icons[i])), selectedIcon: Tooltip(message: labels[i], child: Icon(icons[i], color: brandGreen)), label: Text(labels[i])))),
           Expanded(child: IndexedStack(index: index, children: pages)),
         ])),
       ]),
@@ -7086,211 +7086,125 @@ class _DashboardPageState extends State<DashboardPage> {
       if(mounted)setState(() { role = '${p['display_name'] ?? 'User'} • $roleName'; stock = List<Map<String,dynamic>>.from(s); });
     } catch(e) { setState(() => error = friendlyError(e)); }
   }
-  @override Widget build(BuildContext context) => RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(18), children: [
-    Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF0E5630), Color(0xFF269653)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [BoxShadow(color: brandGreen.withOpacity(.18), blurRadius: 16, offset: const Offset(0, 7))],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.white.withOpacity(.16), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.agriculture, color: Colors.white, size: 30)),
-          const Spacer(),
-          const Icon(Icons.wb_sunny_outlined, color: Colors.white70, size: 25),
-        ]),
-        const SizedBox(height: 18),
-        const Text('WELCOME TO TAJIR', style: TextStyle(color: Colors.white70, fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 5),
-        const Text('Growing trade.\nConnecting farmers.', style: TextStyle(color: Colors.white, fontSize: 25, height: 1.15, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        Text(role, style: const TextStyle(color: Colors.white70, fontSize: 13)),
-      ]),
-    ),
-    const SizedBox(height: 16),
-    const SizedBox(height: 14),
-    Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: widget.onOpenHarvest ?? _noDashboardAction,
-        child: const Padding(
-          padding: EdgeInsets.all(18),
-          child: Row(children: [
-            CircleAvatar(radius: 25, backgroundColor: Color(0xFFFFF4D8), child: Icon(Icons.grass, color: Color(0xFF9A6A00), size: 28)),
-            SizedBox(width: 14),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('FARM MANAGEMENT & HARVEST', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              SizedBox(height: 3),
-              Text('Record farms, field activities, expenses and harvests. Entries save on this phone when offline.', style: TextStyle(color: Colors.black54)),
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: load,
+    child: LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 720 ? 4 : constraints.maxWidth >= 440 ? 2 : 1;
+      final metricCards = <Widget>[
+        _dashboardMetric('Marketplace listings', stock.length.toString(), 'Across trade categories', Icons.inventory_2_rounded),
+        _dashboardMetric('Tractor services', 'Open', 'Plough, harrow, spray and transport', Icons.agriculture_rounded),
+        _dashboardMetric('Branch network', branches.length.toString().padLeft(2, '0'), 'Active TAJIR branches', Icons.storefront_rounded),
+        _dashboardMetric('Pending branch requests', pendingRequests.length.toString(), 'Awaiting TAJIR review', Icons.assignment_turned_in_rounded),
+      ];
+      final actions = <Widget>[
+        _dashboardAction('Buy or sell produce', 'Cereals, inputs and farm supplies', Icons.storefront_rounded, const Color(0xFFFFF4DE), const Color(0xFF9A6A22), widget.onOpenItems),
+        _dashboardAction('Book a tractor', 'Plough, harrow, spray and transport', Icons.agriculture_rounded, const Color(0xFFEAF4EC), brandGreen, widget.onOpenTractor),
+        _dashboardAction('Manage a farm', 'Activities, costs and crop progress', Icons.assignment_rounded, const Color(0xFFEAF4EC), brandGreen, widget.onOpenHarvest),
+        _dashboardAction('Explore harvest', 'Yield, sales and seasonal planning', Icons.grass_rounded, const Color(0xFFFFF4DE), const Color(0xFF9A6A22), widget.onOpenHarvest),
+      ];
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF123F2D), Color(0xFF286B49)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: [BoxShadow(color: brandGreen.withOpacity(.16), blurRadius: 16, offset: const Offset(0, 7))],
+            ),
+            child: Row(children: [
+              Container(width: 54, height: 54, decoration: BoxDecoration(color: Colors.white.withOpacity(.13), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.agriculture_rounded, color: Color(0xFFFFD66B), size: 32)),
+              const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('TAJIR AFRIQON', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
+                const Text('Your daily field desk', style: TextStyle(color: Color(0xFFFFD66B), fontSize: 19, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 5),
+                Text(role, style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ])),
+              const Icon(Icons.wb_sunny_outlined, color: Colors.white70, size: 25),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          GridView.count(
+            crossAxisCount: columns, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: columns == 1 ? 3.1 : 1.65,
+            children: metricCards,
+          ),
+          const SizedBox(height: 24),
+          const Text('YOUR DAILY FIELD DESK', style: TextStyle(fontSize: 11, color: brandGreen, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+          const SizedBox(height: 7),
+          const Text('What would you like to do?', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: Color(0xFF203D2D))),
+          const SizedBox(height: 14),
+          GridView.count(
+            crossAxisCount: columns >= 4 ? 2 : columns, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: columns == 1 ? 3.0 : 1.75,
+            children: actions,
+          ),
+          const SizedBox(height: 16),
+          Card(
+            elevation: 0, color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFFE5EAE3))),
+            child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Expanded(child: Text('Marketplace highlights', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                TextButton.icon(onPressed: widget.onOpenItems, icon: const Icon(Icons.arrow_outward_rounded, size: 16), label: const Text('Open market')),
+              ]),
+              const Divider(height: 18),
+              if (stock.isEmpty) const ListTile(leading: CircleAvatar(child: Icon(Icons.inventory_2_outlined)), title: Text('Marketplace stock'), subtitle: Text('Open the marketplace to view available products and prices.')),
+              ...stock.take(3).map((item) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.grain_rounded, color: brandGreen)),
+                title: Text((item['product_name'] ?? item['name'] ?? item['item_name'] ?? 'Farm product').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text((item['branch_name'] ?? item['branch'] ?? 'TAJIR marketplace').toString()),
+                trailing: Text((item['selling_price'] ?? item['price'] ?? '').toString().isEmpty ? 'Ask seller' : 'KSh ${(item['selling_price'] ?? item['price'])}', style: const TextStyle(fontWeight: FontWeight.w800, color: brandGreen)),
+              )),
             ])),
-            Icon(Icons.chevron_right, color: brandGreen),
-          ]),
-        ),
-      ),
-    ),
-    Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: widget.onOpenItems ?? _noDashboardAction,
-        child: const Padding(
-          padding: EdgeInsets.all(18),
-          child: Row(children: [
-            CircleAvatar(radius: 25, backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.inventory_2_outlined, color: brandGreen, size: 28)),
-            SizedBox(width: 14),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('ITEMS', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-              SizedBox(height: 3),
-              Text('Open product items and stock records', style: TextStyle(color: Colors.black54)),
-            ])),
-            Icon(Icons.chevron_right, color: brandGreen),
-          ]),
-        ),
-      ),
-    ),
-    const SizedBox(height: 12),
-    if(!accountant || branchManager || director) TajirImageTile(
-      title:director ? 'TAJIR • TRACTOR SERVICES' : 'TRACTOR & MACHINERY SERVICES',
-      subtitle:director
-        ? 'Open the full tractor services workspace to oversee fleet, providers, bookings, job assignments, operators, payments and reports'
-        : 'Manage machines, providers, bookings, operators and payments',
-      imageUrl:TajirPictures.tractor,
-      icon:Icons.agriculture,
-      large:true,
-      onTap:widget.onOpenTractor ?? _noDashboardAction,
-    ),
-    if(!accountant || branchManager || director) ...[
-      const SizedBox(height:12),
-      Card(child:ListTile(
-        leading:const CircleAvatar(backgroundColor:Color(0xFFEAF4EC),child:Icon(Icons.people_outline,color:brandGreen)),
-        title:const Text('CUSTOMERS',style:TextStyle(fontWeight:FontWeight.bold)),
-        subtitle:const Text('Open customer records, contacts and buying or selling activity'),
-        trailing:const Icon(Icons.chevron_right,color:brandGreen),
-        onTap:widget.onOpenCustomers ?? _noDashboardAction,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 10),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.receipt_long_outlined, color: brandGreen)),
-        title: const Text('Orders & Delivery Tracking', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('See every order, follow its progress and move delivered orders to Cleared Orders'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenOrders,
-      )),
-    ],
-    if(director || accountant) ...[
-      const SizedBox(height: 18),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.analytics_outlined, color: brandGreen)),
-        title: Text(director ? 'TAJIR business overview' : 'Accountant financial overview', style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Open authorised sales, purchases, payments, costs and profit reports'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenFinancial,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.admin_panel_settings, color: brandGreen)),
-        title: const Text('TAJIR Master Account Directory', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Open the account directory, inspect activity and launch each linked role dashboard for director management'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenOversight,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.manage_accounts, color: brandGreen)),
-        title: const Text('Staff & Accounts', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Open staff accounts and manage their linked role dashboards'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenStaff,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.price_change_outlined, color: brandGreen)),
-        title: const Text('TAJIR Catalogue Prices', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Set separate TAJIR selling prices and TAJIR buying prices per KG for each branch'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenPrices,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFFFF3E0), child: Icon(Icons.fact_check_outlined, color: Colors.deepOrange)),
-        title: const Text('Customer Custom Requests', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Review unlisted product requests and offers, set the agreed price, or decline'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenCustomRequests,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.agriculture, color: brandGreen)),
-        title: const Text('Tractor Service Rates', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Set separate ploughing, harrowing, planting and transport rates by County, Region and Village'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenTractorRates,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.storefront_outlined, color: brandGreen)),
-        title: const Text('Marketplace Listing Prices', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Set separate TAJIR BUY and TAJIR SELL prices for farmer-listed produce'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenMarketplacePrices,
-      )),
-    ],
-    const SizedBox(height: 18),
-    const Text('Your business at a glance', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 4),
-    const Text('A simple view of your products and daily operations', style: TextStyle(color: Colors.black54)),
-    const SizedBox(height: 12),
-    Wrap(spacing: 10, runSpacing: 10, children: [
-      MetricCard(title: 'Stock records', value: stock.length.toString(), icon: Icons.inventory_2),
-      const MetricCard(title: 'Product groups', value: '3', icon: Icons.category_outlined),
-      const MetricCard(title: 'Branches', value: 'Manage', icon: Icons.storefront),
-    ]),
-    const SizedBox(height: 12),
-    if(branches.isNotEmpty) DropdownButtonFormField<String>(value:selectedBranch,decoration:const InputDecoration(labelText:'Dashboard branch',border:OutlineInputBorder()),items:branches.map((b)=>DropdownMenuItem(value:b['id'].toString(),child:Text(b['name'].toString()+' ('+b['code'].toString()+')'))).toList(),onChanged:(v)=>setState(()=>selectedBranch=v)),
-    if(!accountant || branchManager) OutlinedButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>const Dialog(child:SizedBox(width:520,height:560,child:BranchRequestPanel()))),icon:const Icon(Icons.add_location_alt),label:const Text('Request a new branch')),
-    if(director) ...[
-      Text('Branch requests awaiting approval ('+pendingRequests.length.toString()+')',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-      if(pendingRequests.isEmpty)const Text('No pending branch requests.'),
-      ...pendingRequests.map((r)=>Card(child:ListTile(title:Text(r['proposed_name'].toString()),subtitle:Text((r['address']??'No address').toString()+' • Code: '+(r['proposed_code']??'Automatic').toString()),trailing:PopupMenuButton<String>(onSelected:(v)async{try{if(v=='approve')await Supabase.instance.client.rpc('approve_branch_request',params:{'p_request_id':r['id'],'p_code':r['proposed_code']});else await Supabase.instance.client.rpc('reject_branch_request',params:{'p_request_id':r['id'],'p_reason':'Rejected by director'});await load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(friendlyError(e))));}},itemBuilder:(_)=>const [PopupMenuItem(value:'approve',child:Text('Approve branch')),PopupMenuItem(value:'reject',child:Text('Reject'))])))),
-    ],
-    const SizedBox(height: 18),
-    const Wrap(spacing: 12, runSpacing: 12, children: [
-      MetricCard(title: 'Location', value: 'Ntulele', icon: Icons.location_on),
-      MetricCard(title: 'Products', value: 'Maize, Beans & Fertilizer', icon: Icons.grain),
-      MetricCard(title: 'Payments', value: 'M-Pesa • Cash • Bank • Credit', icon: Icons.payments),
-    ]),
-    const SizedBox(height: 24),
-    const Text('Current stock', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-    if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
-    if (stock.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No stock balance available yet. Pull down to refresh.')),
-    ...stock.map((r) => Card(child: ListTile(leading: const Icon(Icons.inventory), title: Text('${r['product_name'] ?? r['name'] ?? 'Product'}'), trailing: Text('${r['quantity_available'] ?? ''} ${r['unit'] ?? ''}')))),
-    const SizedBox(height: 16),
-    const SizedBox(height: 12),
-    Card(elevation: 0, color: const Color(0xFFEAF4EC), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: const Padding(padding: EdgeInsets.all(16), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(Icons.lightbulb_outline, color: brandGreen, size: 27), SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Quick guide', style: TextStyle(fontWeight: FontWeight.bold, color: brandGreen)), SizedBox(height: 5),
-          Text('Record every delivery under Purchases and customer orders under Sales. Stock updates through approved purchase batches. Financial details remain restricted by your account role.'),
+          ),
+          if (director && pendingRequests.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Card(child: ListTile(
+              leading: const CircleAvatar(backgroundColor: Color(0xFFFFF4DE), child: Icon(Icons.pending_actions_rounded, color: Color(0xFF9A6A22))),
+              title: const Text('Branch requests awaiting review'),
+              subtitle: Text('${pendingRequests.length} request(s) need director attention.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: widget.onOpenStaff,
+            )),
+          ],
+          if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Colors.red))),
+        ],
+      );
+    }),
+  );
+
+  Widget _dashboardMetric(String title, String value, String subtitle, IconData icon) => Card(
+    elevation: 0, color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17), side: const BorderSide(color: Color(0xFFE6EAE3))),
+    child: Padding(padding: const EdgeInsets.all(13), child: Row(children: [
+      Container(width: 46, height: 46, decoration: BoxDecoration(color: const Color(0xFFEAF2EB), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: brandGreen, size: 24)),
+      const SizedBox(width: 11),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text(title, style: const TextStyle(fontSize: 11, color: Colors.black54), maxLines: 2, overflow: TextOverflow.ellipsis),
+        Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF244B36))),
+        Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.black45), maxLines: 2, overflow: TextOverflow.ellipsis),
+      ])),
+    ])),
+  );
+
+  Widget _dashboardAction(String title, String subtitle, IconData icon, Color tint, Color iconColor, VoidCallback? onTap) => Card(
+    elevation: 0, color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17), side: const BorderSide(color: Color(0xFFE6EAE3))),
+    child: InkWell(borderRadius: BorderRadius.circular(17), onTap: onTap ?? _noDashboardAction,
+      child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
+        Container(width: 48, height: 48, decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: iconColor, size: 25)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800), maxLines: 2, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 4),
+          Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.black54, height: 1.25), maxLines: 2, overflow: TextOverflow.ellipsis),
         ])),
+        const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: brandGreen),
       ])),
     ),
-  ]));
+  );
 }
 
 class StaffAccountsPage extends StatefulWidget {
