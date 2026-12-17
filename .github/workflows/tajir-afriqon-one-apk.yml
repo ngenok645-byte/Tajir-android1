@@ -80,7 +80,7 @@ jobs:
           text = manifest.read_text()
           if "android.permission.INTERNET" not in text:
               text = text.replace("<manifest", '<manifest xmlns:tools="http://schemas.android.com/tools"', 1)
-              text = text.replace("<application", '<uses-permission android:name="android.permission.INTERNET" />\\n    <application', 1)
+              text = text.replace("<application", '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
           text = text.replace('android:label="tajir_afriqon"', 'android:label="TAJIR AFRIQON"')
           text = text.replace('android:label="TAJIR AFRIQON One"', 'android:label="TAJIR AFRIQON"')
           manifest.write_text(text)
@@ -188,7 +188,7 @@ jobs:
           if end is None:
               raise SystemExit("Could not parse Android Gradle configuration")
           if "checkReleaseBuilds = false" not in s[start:end]:
-              s = s[:end] + "    lint {\\n        checkReleaseBuilds = false\\n    }\\n" + s[end:]
+              s = s[:end] + "    lint {\n        checkReleaseBuilds = false\n    }\n" + s[end:]
           p.write_text(s)
           print("Disabled only the broken release lint check; APK build and output verification remain enabled.")
           PY
