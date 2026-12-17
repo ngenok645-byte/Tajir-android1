@@ -1,5 +1,5 @@
 # Rebuild after the live customer-profile trigger correction for customer registration.
-name: Build TAJIR Android APK
+name: Build TAJIR Native Android APK
 # CI verification run for the phone-and-PIN authentication build.
 # Rebuild requested on 2026-11-19.
 
@@ -82,6 +82,17 @@ jobs:
               raise SystemExit("Could not set Android minSdk to 23 for secure PIN storage.")
           path.write_text(source)
           PY
+
+      - name: Verify native Flutter app and reject WebView wrapper
+        run: |
+          set -euo pipefail
+          test -s TAJIR_flutter_app/lib/main.dart
+          grep -q 'class TajirApp' TAJIR_flutter_app/lib/main.dart
+          if grep -Eq 'webview_flutter|WebViewWidget' TAJIR_flutter_app/lib/main.dart; then
+            echo "A WebView container was detected in the native app entry point."
+            exit 1
+          fi
+          echo "Verified: the APK is built from the native Flutter TAJIR interface, not a WebView shell."
 
       - name: Install supplied TAJIR launcher icon
         run: |
