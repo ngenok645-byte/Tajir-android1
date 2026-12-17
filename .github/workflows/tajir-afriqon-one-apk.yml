@@ -1,0 +1,245 @@
+name: Build TAJIR AFRIQON One Android APK
+
+'on':
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tajir-afriqon-one-apk.yml'
+      - 'android-wrapper/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Create Android wrapper project
+        run: |
+          mkdir -p android-wrapper
+          cd android-wrapper
+          flutter create . --platforms=android --org com.tajirafriqon --project-name tajir_afriqon
+
+      - name: Add web app container and official launcher artwork
+        working-directory: android-wrapper
+        run: |
+          cat > pubspec.yaml <<'YAML'
+          name: tajir_afriqon
+          description: TAJIR AFRIQON One Android app
+          publish_to: none
+          version: 1.0.0+1
+          environment:
+            sdk: '>=3.3.0 <4.0.0'
+          dependencies:
+            flutter:
+              sdk: flutter
+            webview_flutter: ^4.10.0
+          dev_dependencies:
+            flutter_test:
+              sdk: flutter
+            flutter_lints: ^5.0.0
+            flutter_launcher_icons: ^0.14.2
+          flutter:
+            uses-material-design: true
+            assets:
+              - assets/tajir_logo.png
+          flutter_launcher_icons:
+            android: true
+            ios: false
+            image_path: assets/tajir_logo.png
+            min_sdk_android: 23
+          YAML
+          mkdir -p assets
+          curl --fail --location --retry 3             https://tajir-afriqon-one-n7w5tv.v2.appdeploy.ai/resources/favicon.png             --output assets/tajir_logo.png
+          file assets/tajir_logo.png
+          python - <<'PY'
+          from PIL import Image
+          im = Image.open("assets/tajir_logo.png")
+          if im.width < 128 or im.height < 128:
+              raise SystemExit("Official app icon image is missing or too small.")
+          print("Official TAJIR AFRIQON icon:", im.size)
+          PY
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: Configure Android app identity and network permission
+        working-directory: android-wrapper
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          if "android.permission.INTERNET" not in text:
+              text = text.replace("<manifest", '<manifest xmlns:tools="http://schemas.android.com/tools"', 1)
+              text = text.replace("<application", '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+          text = text.replace('android:label="tajir_afriqon"', 'android:label="TAJIR AFRIQON"')
+          text = text.replace('android:label="TAJIR AFRIQON One"', 'android:label="TAJIR AFRIQON"')
+          manifest.write_text(text)
+          PY
+
+      - name: Create TAJIR AFRIQON app container
+        working-directory: android-wrapper
+        run: |
+          cat > lib/main.dart <<'DART'
+          import 'package:flutter/material.dart';
+          import 'package:webview_flutter/webview_flutter.dart';
+
+          void main() => runApp(const TajirApp());
+
+          class TajirApp extends StatelessWidget {
+            const TajirApp({super.key});
+
+            @override
+            Widget build(BuildContext context) {
+              return MaterialApp(
+                title: 'TAJIR AFRIQON',
+                debugShowCheckedModeBanner: false,
+                theme: ThemeData(
+                  colorScheme: ColorScheme.fromSeed(
+                    seedColor: const Color(0xFF174D36),
+                    brightness: Brightness.light,
+                  ),
+                  useMaterial3: true,
+                ),
+                home: const TajirHome(),
+              );
+            }
+          }
+
+          class TajirHome extends StatefulWidget {
+            const TajirHome({super.key});
+
+            @override
+            State<TajirHome> createState() => _TajirHomeState();
+          }
+
+          class _TajirHomeState extends State<TajirHome> {
+            late final WebViewController controller;
+            int progress = 0;
+            bool failed = false;
+
+            @override
+            void initState() {
+              super.initState();
+              controller = WebViewController()
+                ..setJavaScriptMode(JavaScriptMode.unrestricted)
+                ..setNavigationDelegate(NavigationDelegate(
+                  onProgress: (value) => setState(() => progress = value),
+                  onPageStarted: (_) => setState(() { failed = false; progress = 0; }),
+                  onPageFinished: (_) => setState(() => progress = 100),
+                  onWebResourceError: (error) {
+                    if (error.isForMainFrame == true) setState(() => failed = true);
+                  },
+                  onNavigationRequest: (request) {
+                    final uri = Uri.tryParse(request.url);
+                    if (uri == null) return NavigationDecision.prevent;
+                    if (uri.scheme == 'https' &&
+                        (uri.host == 'tajir-afriqon-one-n7w5tv.v2.appdeploy.ai' ||
+                         uri.host.endsWith('.appdeploy.ai'))) {
+                      return NavigationDecision.navigate;
+                    }
+                    return NavigationDecision.prevent;
+                  },
+                ))
+                ..loadRequest(Uri.parse('https://tajir-afriqon-one-n7w5tv.v2.appdeploy.ai/'));
+            }
+
+            Future<bool> _back() async {
+              if (await controller.canGoBack()) {
+                await controller.goBack();
+                return false;
+              }
+              return true;
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, result) async {
+                  if (!didPop && await controller.canGoBack()) {
+                    await controller.goBack();
+                  }
+                },
+                child: Scaffold(
+                  backgroundColor: const Color(0xFFF5F6F0),
+                  body: SafeArea(
+                    child: Column(
+                      children: [
+                        if (progress < 100 && !failed)
+                          LinearProgressIndicator(value: progress == 0 ? null : progress / 100),
+                        Expanded(
+                          child: failed
+                              ? Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.wifi_off, size: 52, color: Color(0xFF174D36)),
+                                        const SizedBox(height: 12),
+                                        const Text('Unable to connect to TAJIR AFRIQON',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                                        const SizedBox(height: 8),
+                                        const Text('Check your internet connection and try again.',
+                                            textAlign: TextAlign.center),
+                                        const SizedBox(height: 16),
+                                        FilledButton.icon(
+                                          onPressed: () => controller.reload(),
+                                          icon: const Icon(Icons.refresh),
+                                          label: const Text('Try again'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              : WebViewWidget(controller: controller),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+          }
+          DART
+          flutter pub get
+
+      - name: Build Android APK
+        working-directory: android-wrapper
+        run: flutter build apk --release
+
+      - name: Verify APK output
+        working-directory: android-wrapper
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$APK" | grep -F "com.tajirafriqon.tajir_afriqon"
+          sha256sum "$APK" | tee app-release.apk.sha256
+          stat -c 'APK size: %s bytes' "$APK"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TAJIR-AFRIQON-One-Android-APK
+          path: |
+            android-wrapper/build/app/outputs/flutter-apk/app-release.apk
+            android-wrapper/app-release.apk.sha256
+          if-no-files-found: error
