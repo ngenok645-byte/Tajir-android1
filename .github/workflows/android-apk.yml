@@ -340,7 +340,7 @@ jobs:
           print("Android network permissions verified.")
           PY
 
-          flutter pub add geolocator shared_preferences connectivity_plus image_picker flutter_secure_storage
+          # All runtime dependencies are declared and version-constrained in native/pubspec.yaml.
           flutter pub get
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
