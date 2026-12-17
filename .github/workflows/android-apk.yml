@@ -129,33 +129,64 @@ jobs:
           from pathlib import Path
           import re
 
-          path = Path("android/settings.gradle.kts")
-          source = path.read_text()
-          pm = re.search(r"pluginManagement\s*\{", source)
-          if not pm:
-              raise SystemExit("pluginManagement block not found in generated Android settings")
-          repos = re.search(r"repositories\s*\{", source[pm.end():])
-          if not repos:
-              raise SystemExit("pluginManagement repositories block not found")
-          start = pm.end() + repos.end() - 1
-          depth = 0
-          end = None
-          for index in range(start, len(source)):
-              if source[index] == "{":
-                  depth += 1
-              elif source[index] == "}":
-                  depth -= 1
-                  if depth == 0:
-                      end = index
-                      break
-          if end is None:
-              raise SystemExit("Could not parse pluginManagement repositories block")
-          block = source[start:end + 1]
-          additions = [item for item in ('maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }', "google()", "mavenCentral()", "gradlePluginPortal()") if item not in block]
-          if additions:
-              source = source[:start + 1] + "\n        " + "\n        ".join(additions) + source[start + 1:]
+          # Flutter creates an included Gradle build under android/gradle.
+          # Its pluginManagement repositories are independent of the app's
+          # top-level settings, so patch every generated settings file.
+          settings_files = sorted(Path("android").rglob("settings.gradle.kts"))
+          if not settings_files:
+              raise SystemExit("No generated Android Gradle settings files found")
+
+          def matching_brace(source, opening):
+              depth = 0
+              for index in range(opening, len(source)):
+                  if source[index] == "{":
+                      depth += 1
+                  elif source[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          return index
+              raise SystemExit("Unbalanced Gradle settings braces")
+
+          patched = []
+          for path in settings_files:
+              source = path.read_text()
+              pm = re.search(r"pluginManagement\s*\{", source)
+              if not pm:
+                  continue
+              pm_open = source.find("{", pm.start())
+              pm_end = matching_brace(source, pm_open)
+              pm_block = source[pm_open + 1:pm_end]
+              repos = re.search(r"repositories\s*\{", pm_block)
+              if repos:
+                  repos_open = pm_open + 1 + repos.end() - 1
+                  repos_end = matching_brace(source, repos_open)
+                  block = source[repos_open + 1:repos_end]
+                  additions = [
+                      item for item in (
+                          'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }',
+                          "google()",
+                          "mavenCentral()",
+                          "gradlePluginPortal()",
+                      ) if item not in block
+                  ]
+                  if additions:
+                      source = source[:repos_open + 1] + "\n        " + "\n        ".join(additions) + source[repos_open + 1:]
+              else:
+                  insert_at = pm_end
+                  source = source[:insert_at] + """
+              repositories {
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          """ + source[insert_at:]
               path.write_text(source)
-          print("Android plugin repositories verified.")
+              patched.append(str(path))
+
+          if not patched:
+              raise SystemExit("No pluginManagement blocks found in generated Android settings")
+          print("Configured plugin repositories in: " + ", ".join(patched))
           PY
 
       - name: Install TAJIR update-link platform channel

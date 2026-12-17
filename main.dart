@@ -6843,6 +6843,18 @@ class _HomeShellState extends State<HomeShell> {
                 padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Text('MORE', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.1)),
               ),
+              const Divider(),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text('HARVEST GUARD', style: TextStyle(fontWeight: FontWeight.w700, color: brandGreen, letterSpacing: 1.0)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.agriculture_rounded, color: brandGreen),
+                title: const Text('Farm Management & Harvest'),
+                subtitle: const Text('Farm profiles, field records and harvest workspace'),
+                selected: index == pages.length - 1,
+                onTap: () { Navigator.pop(sheetContext); selectPage(pages.length - 1); },
+              ),
               if (!director && branchManager) ...[
                 ListTile(
                   leading: const Icon(Icons.people),
@@ -6889,10 +6901,10 @@ class _HomeShellState extends State<HomeShell> {
   @override Widget build(BuildContext context) {
     if (!accessLoaded) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (accessError != null) return const AccountAccessIssuePage();
-    final wide = MediaQuery.of(context).size.width >= 800;
+    final wide = MediaQuery.of(context).size.width >= 600;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('TAJIR'),
+        title: const Text('TAJIR AFRIQON'),
         actions: [
           // Keep update access visible on the main dashboard instead of hiding
           // it inside the overflow menu. Users can check and install without
@@ -6989,7 +7001,38 @@ class _HomeShellState extends State<HomeShell> {
           ),
         const TajirDirectorContacts(),
         Expanded(child: Row(children: [
-          if (wide) NavigationRail(selectedIndex: index, onDestinationSelected: selectPage, labelType: NavigationRailLabelType.all, destinations: List.generate(labels.length, (i) => NavigationRailDestination(icon: Icon(icons[i]), label: Text(labels[i])))),
+          if (wide) Container(
+            width: 104,
+            color: const Color(0xFF123F2D),
+            child: NavigationRail(
+              backgroundColor: const Color(0xFF123F2D),
+              minWidth: 76,
+              minExtendedWidth: 104,
+              groupAlignment: -0.88,
+              selectedIndex: index,
+              onDestinationSelected: selectPage,
+              labelType: NavigationRailLabelType.none,
+              unselectedIconTheme: const IconThemeData(color: Color(0xFFD8E7DC), size: 27),
+              selectedIconTheme: const IconThemeData(color: Colors.white, size: 27),
+              leading: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 18, 8, 22),
+                child: Container(
+                  width: 76, height: 76,
+                  decoration: BoxDecoration(color: const Color(0xFF1E5A40), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFF47785C))),
+                  child: const Icon(Icons.agriculture_rounded, color: Color(0xFFFFD66B), size: 39),
+                ),
+              ),
+              destinations: List.generate(labels.length, (i) => NavigationRailDestination(
+                icon: Tooltip(message: labels[i], child: Icon(icons[i])),
+                selectedIcon: Tooltip(message: labels[i], child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: const Color(0xFF286B49), borderRadius: BorderRadius.circular(15)),
+                  child: Icon(icons[i], color: Colors.white),
+                )),
+                label: Text(labels[i]),
+              )),
+            ),
+          ),
           Expanded(child: IndexedStack(index: index, children: pages)),
         ])),
       ]),
@@ -7065,8 +7108,12 @@ class DashboardPage extends StatefulWidget {
   @override State<DashboardPage> createState() => _DashboardPageState();
 }
 class _DashboardPageState extends State<DashboardPage> {
-  String role = 'Loading role…'; List<Map<String,dynamic>> stock = [], branches = [], pendingRequests = []; String? error, selectedBranch; bool director = false, accountant = false, branchManager = false;
+  String role = 'Loading role…';
+  List<Map<String,dynamic>> stock = [], branches = [], pendingRequests = [];
+  String? error, selectedBranch;
+  bool director = false, accountant = false, branchManager = false;
   @override void initState() { super.initState(); load(); }
+
   Future<void> load() async {
     try {
       final db = Supabase.instance.client;
@@ -7084,213 +7131,149 @@ class _DashboardPageState extends State<DashboardPage> {
       if(selectedBranch==null||!branches.any((b)=>b['id'].toString()==selectedBranch))selectedBranch=branches.isEmpty?null:branches.first['id'].toString();
       if(director){final q=await db.from('branch_requests').select('id,proposed_name,proposed_code,address,notes').eq('status','pending').order('created_at');pendingRequests=List<Map<String,dynamic>>.from(q);}
       if(mounted)setState(() { role = '${p['display_name'] ?? 'User'} • $roleName'; stock = List<Map<String,dynamic>>.from(s); });
-    } catch(e) { setState(() => error = friendlyError(e)); }
+    } catch(e) { if(mounted)setState(() => error = friendlyError(e)); }
   }
-  @override Widget build(BuildContext context) => RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(18), children: [
-    Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF0E5630), Color(0xFF269653)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [BoxShadow(color: brandGreen.withOpacity(.18), blurRadius: 16, offset: const Offset(0, 7))],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.white.withOpacity(.16), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.agriculture, color: Colors.white, size: 30)),
-          const Spacer(),
-          const Icon(Icons.wb_sunny_outlined, color: Colors.white70, size: 25),
-        ]),
-        const SizedBox(height: 18),
-        const Text('WELCOME TO TAJIR', style: TextStyle(color: Colors.white70, fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 5),
-        const Text('Growing trade.\nConnecting farmers.', style: TextStyle(color: Colors.white, fontSize: 25, height: 1.15, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        Text(role, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: load,
+    child: LayoutBuilder(builder: (context, constraints) {
+      final wide = constraints.maxWidth >= 520;
+      final metricCards = <Widget>[
+        _dashboardMetric('Marketplace listings', stock.length.toString(), 'Across trade categories', Icons.inventory_2_rounded),
+        _dashboardMetric('Tractor requests', 'View', 'Service bookings and jobs', Icons.agriculture_rounded),
+        _dashboardMetric('Farm records', 'Open', 'Activities, costs and harvest', Icons.eco_rounded),
+        _dashboardMetric('Business tools', 'Ready', 'Track sales and costs', Icons.account_balance_wallet_outlined),
+      ];
+      final actions = <Widget>[
+        _dashboardAction('Buy or sell produce', 'Cereals, inputs and farm supplies', Icons.storefront_rounded, const Color(0xFFFFF4DE), const Color(0xFF9A6A22), widget.onOpenItems),
+        _dashboardAction('Book a tractor', 'Plough, harrow, spray and transport', Icons.agriculture_rounded, const Color(0xFFEAF4EC), brandGreen, widget.onOpenTractor),
+        _dashboardAction('Manage a farm', 'Activities, costs and crop progress', Icons.assignment_rounded, const Color(0xFFEAF4EC), brandGreen, widget.onOpenHarvest),
+        _dashboardAction('Explore harvest', 'Yield, sales and seasonal planning', Icons.grass_rounded, const Color(0xFFFFF4DE), const Color(0xFF9A6A22), widget.onOpenHarvest),
+        _dashboardAction('Business tools', 'Sales, expenses and financial records', Icons.account_balance_wallet_outlined, const Color(0xFFEAF4EC), brandGreen, widget.onOpenFinancial),
+        _dashboardAction('TAJIR support', 'Accounts, help and contact options', Icons.support_agent_rounded, const Color(0xFFFFF4DE), const Color(0xFF9A6A22), widget.onOpenOversight),
+      ];
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+        children: [
+          GridView.count(
+            crossAxisCount: wide ? 2 : 1,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 12, mainAxisSpacing: 12,
+            childAspectRatio: wide ? 2.05 : 3.15,
+            children: metricCards,
+          ),
+          const SizedBox(height: 30),
+          const Text('YOUR DAILY FIELD DESK', style: TextStyle(fontSize: 11, color: Color(0xFF9AA69C), fontWeight: FontWeight.w900, letterSpacing: 2.0)),
+          const SizedBox(height: 10),
+          const Text('What would you like to do?', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Color(0xFF203D2D))),
+          const SizedBox(height: 16),
+          GridView.count(
+            crossAxisCount: wide ? 2 : 1,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 12, mainAxisSpacing: 12,
+            childAspectRatio: wide ? 2.0 : 3.0,
+            children: actions,
+          ),
+          const SizedBox(height: 20),
+          _dashboardSectionCard(
+            title: 'Recent tractor requests',
+            actionLabel: 'View all',
+            onAction: widget.onOpenTractor,
+            child: Column(children: [
+              _dashboardPreviewRow(Icons.agriculture_rounded, 'Tractor service bookings', 'View requests, locations and job status', 'Open', widget.onOpenTractor),
+              const Divider(height: 1, indent: 64),
+              _dashboardPreviewRow(Icons.map_outlined, 'Land measurement', 'Measure and register farm boundaries', 'Open', widget.onOpenHarvest),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          _dashboardSectionCard(
+            title: 'Marketplace highlights',
+            actionLabel: 'Open market',
+            onAction: widget.onOpenItems,
+            child: Column(children: [
+              if (stock.isEmpty)
+                const Padding(padding: EdgeInsets.all(14), child: Text('Your marketplace listings will appear here when available.', style: TextStyle(color: Colors.black54))),
+              ...stock.take(3).map((item) => _dashboardPreviewRow(
+                Icons.grain_rounded,
+                (item['product_name'] ?? item['name'] ?? item['item_name'] ?? 'Farm product').toString(),
+                (item['branch_name'] ?? item['branch'] ?? 'TAJIR marketplace').toString(),
+                (item['selling_price'] ?? item['price'] ?? '').toString().isEmpty ? 'Ask seller' : 'KSh ${item['selling_price'] ?? item['price']}',
+                widget.onOpenItems,
+              )),
+            ]),
+          ),
+          if (director && pendingRequests.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Card(child: ListTile(
+              leading: const CircleAvatar(backgroundColor: Color(0xFFFFF4DE), child: Icon(Icons.pending_actions_rounded, color: Color(0xFF9A6A22))),
+              title: const Text('Branch requests awaiting review'),
+              subtitle: Text('${pendingRequests.length} request(s) need director attention.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: widget.onOpenStaff,
+            )),
+          ],
+          if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Colors.red))),
+          const SizedBox(height: 16),
+          Text(role, style: const TextStyle(color: Colors.black38, fontSize: 11)),
+        ],
+      );
+    }),
+  );
+
+  Widget _dashboardSectionCard({required String title, required String actionLabel, required VoidCallback? onAction, required Widget child}) => Card(
+    elevation: 0, color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFFE7EAE4))),
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF30483A)))),
+        TextButton.icon(onPressed: onAction, icon: const Icon(Icons.north_east_rounded, size: 16), label: Text(actionLabel)),
       ]),
-    ),
-    const SizedBox(height: 16),
-    const SizedBox(height: 14),
-    Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: widget.onOpenHarvest ?? _noDashboardAction,
-        child: const Padding(
-          padding: EdgeInsets.all(18),
-          child: Row(children: [
-            CircleAvatar(radius: 25, backgroundColor: Color(0xFFFFF4D8), child: Icon(Icons.grass, color: Color(0xFF9A6A00), size: 28)),
-            SizedBox(width: 14),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('FARM MANAGEMENT & HARVEST', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              SizedBox(height: 3),
-              Text('Record farms, field activities, expenses and harvests. Entries save on this phone when offline.', style: TextStyle(color: Colors.black54)),
-            ])),
-            Icon(Icons.chevron_right, color: brandGreen),
-          ]),
-        ),
-      ),
-    ),
-    Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: widget.onOpenItems ?? _noDashboardAction,
-        child: const Padding(
-          padding: EdgeInsets.all(18),
-          child: Row(children: [
-            CircleAvatar(radius: 25, backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.inventory_2_outlined, color: brandGreen, size: 28)),
-            SizedBox(width: 14),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('ITEMS', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-              SizedBox(height: 3),
-              Text('Open product items and stock records', style: TextStyle(color: Colors.black54)),
-            ])),
-            Icon(Icons.chevron_right, color: brandGreen),
-          ]),
-        ),
-      ),
-    ),
-    const SizedBox(height: 12),
-    if(!accountant || branchManager || director) TajirImageTile(
-      title:director ? 'TAJIR • TRACTOR SERVICES' : 'TRACTOR & MACHINERY SERVICES',
-      subtitle:director
-        ? 'Open the full tractor services workspace to oversee fleet, providers, bookings, job assignments, operators, payments and reports'
-        : 'Manage machines, providers, bookings, operators and payments',
-      imageUrl:TajirPictures.tractor,
-      icon:Icons.agriculture,
-      large:true,
-      onTap:widget.onOpenTractor ?? _noDashboardAction,
-    ),
-    if(!accountant || branchManager || director) ...[
-      const SizedBox(height:12),
-      Card(child:ListTile(
-        leading:const CircleAvatar(backgroundColor:Color(0xFFEAF4EC),child:Icon(Icons.people_outline,color:brandGreen)),
-        title:const Text('CUSTOMERS',style:TextStyle(fontWeight:FontWeight.bold)),
-        subtitle:const Text('Open customer records, contacts and buying or selling activity'),
-        trailing:const Icon(Icons.chevron_right,color:brandGreen),
-        onTap:widget.onOpenCustomers ?? _noDashboardAction,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 10),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.receipt_long_outlined, color: brandGreen)),
-        title: const Text('Orders & Delivery Tracking', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('See every order, follow its progress and move delivered orders to Cleared Orders'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenOrders,
-      )),
-    ],
-    if(director || accountant) ...[
-      const SizedBox(height: 18),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.analytics_outlined, color: brandGreen)),
-        title: Text(director ? 'TAJIR business overview' : 'Accountant financial overview', style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Open authorised sales, purchases, payments, costs and profit reports'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenFinancial,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.admin_panel_settings, color: brandGreen)),
-        title: const Text('TAJIR Master Account Directory', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Open the account directory, inspect activity and launch each linked role dashboard for director management'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenOversight,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.manage_accounts, color: brandGreen)),
-        title: const Text('Staff & Accounts', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Open staff accounts and manage their linked role dashboards'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenStaff,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.price_change_outlined, color: brandGreen)),
-        title: const Text('TAJIR Catalogue Prices', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Set separate TAJIR selling prices and TAJIR buying prices per KG for each branch'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenPrices,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFFFF3E0), child: Icon(Icons.fact_check_outlined, color: Colors.deepOrange)),
-        title: const Text('Customer Custom Requests', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Review unlisted product requests and offers, set the agreed price, or decline'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenCustomRequests,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.agriculture, color: brandGreen)),
-        title: const Text('Tractor Service Rates', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Set separate ploughing, harrowing, planting and transport rates by County, Region and Village'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenTractorRates,
-      )),
-    ],
-    if(director) ...[
-      const SizedBox(height: 8),
-      Card(child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.storefront_outlined, color: brandGreen)),
-        title: const Text('Marketplace Listing Prices', style: TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: const Text('Set separate TAJIR BUY and TAJIR SELL prices for farmer-listed produce'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: widget.onOpenMarketplacePrices,
-      )),
-    ],
-    const SizedBox(height: 18),
-    const Text('Your business at a glance', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 4),
-    const Text('A simple view of your products and daily operations', style: TextStyle(color: Colors.black54)),
-    const SizedBox(height: 12),
-    Wrap(spacing: 10, runSpacing: 10, children: [
-      MetricCard(title: 'Stock records', value: stock.length.toString(), icon: Icons.inventory_2),
-      const MetricCard(title: 'Product groups', value: '3', icon: Icons.category_outlined),
-      const MetricCard(title: 'Branches', value: 'Manage', icon: Icons.storefront),
-    ]),
-    const SizedBox(height: 12),
-    if(branches.isNotEmpty) DropdownButtonFormField<String>(value:selectedBranch,decoration:const InputDecoration(labelText:'Dashboard branch',border:OutlineInputBorder()),items:branches.map((b)=>DropdownMenuItem(value:b['id'].toString(),child:Text(b['name'].toString()+' ('+b['code'].toString()+')'))).toList(),onChanged:(v)=>setState(()=>selectedBranch=v)),
-    if(!accountant || branchManager) OutlinedButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>const Dialog(child:SizedBox(width:520,height:560,child:BranchRequestPanel()))),icon:const Icon(Icons.add_location_alt),label:const Text('Request a new branch')),
-    if(director) ...[
-      Text('Branch requests awaiting approval ('+pendingRequests.length.toString()+')',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-      if(pendingRequests.isEmpty)const Text('No pending branch requests.'),
-      ...pendingRequests.map((r)=>Card(child:ListTile(title:Text(r['proposed_name'].toString()),subtitle:Text((r['address']??'No address').toString()+' • Code: '+(r['proposed_code']??'Automatic').toString()),trailing:PopupMenuButton<String>(onSelected:(v)async{try{if(v=='approve')await Supabase.instance.client.rpc('approve_branch_request',params:{'p_request_id':r['id'],'p_code':r['proposed_code']});else await Supabase.instance.client.rpc('reject_branch_request',params:{'p_request_id':r['id'],'p_reason':'Rejected by director'});await load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(friendlyError(e))));}},itemBuilder:(_)=>const [PopupMenuItem(value:'approve',child:Text('Approve branch')),PopupMenuItem(value:'reject',child:Text('Reject'))])))),
-    ],
-    const SizedBox(height: 18),
-    const Wrap(spacing: 12, runSpacing: 12, children: [
-      MetricCard(title: 'Location', value: 'Ntulele', icon: Icons.location_on),
-      MetricCard(title: 'Products', value: 'Maize, Beans & Fertilizer', icon: Icons.grain),
-      MetricCard(title: 'Payments', value: 'M-Pesa • Cash • Bank • Credit', icon: Icons.payments),
-    ]),
-    const SizedBox(height: 24),
-    const Text('Current stock', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-    if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
-    if (stock.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No stock balance available yet. Pull down to refresh.')),
-    ...stock.map((r) => Card(child: ListTile(leading: const Icon(Icons.inventory), title: Text('${r['product_name'] ?? r['name'] ?? 'Product'}'), trailing: Text('${r['quantity_available'] ?? ''} ${r['unit'] ?? ''}')))),
-    const SizedBox(height: 16),
-    const SizedBox(height: 12),
-    Card(elevation: 0, color: const Color(0xFFEAF4EC), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: const Padding(padding: EdgeInsets.all(16), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(Icons.lightbulb_outline, color: brandGreen, size: 27), SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Quick guide', style: TextStyle(fontWeight: FontWeight.bold, color: brandGreen)), SizedBox(height: 5),
-          Text('Record every delivery under Purchases and customer orders under Sales. Stock updates through approved purchase batches. Financial details remain restricted by your account role.'),
+      const Divider(height: 18),
+      child,
+    ])),
+  );
+
+  Widget _dashboardPreviewRow(IconData icon, String title, String subtitle, String trailing, VoidCallback? onTap) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    onTap: onTap,
+    leading: Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFFEAF2EB), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: const Color(0xFF47785C), size: 24)),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF34483B)), maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.black54), maxLines: 2, overflow: TextOverflow.ellipsis),
+    trailing: Text(trailing, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF42684F), fontSize: 12)),
+  );
+
+  Widget _dashboardMetric(String title, String value, String subtitle, IconData icon) => Card(
+    elevation: 0, color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19), side: const BorderSide(color: Color(0xFFE7EAE4))),
+    child: Padding(padding: const EdgeInsets.all(15), child: Row(children: [
+      Container(width: 52, height: 52, decoration: BoxDecoration(color: const Color(0xFFEDF3EE), borderRadius: BorderRadius.circular(17)), child: Icon(icon, color: const Color(0xFF47785C), size: 26)),
+      const SizedBox(width: 13),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text(title, style: const TextStyle(fontSize: 12, color: Colors.black54), maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF244B36))),
+        Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black45), maxLines: 2, overflow: TextOverflow.ellipsis),
+      ])),
+    ])),
+  );
+
+  Widget _dashboardAction(String title, String subtitle, IconData icon, Color tint, Color iconColor, VoidCallback? onTap) => Card(
+    elevation: 0, color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19), side: const BorderSide(color: Color(0xFFE7EAE4))),
+    child: InkWell(borderRadius: BorderRadius.circular(19), onTap: onTap ?? _noDashboardAction,
+      child: Padding(padding: const EdgeInsets.all(15), child: Row(children: [
+        Container(width: 52, height: 52, decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(16)), child: Icon(icon, color: iconColor, size: 27)),
+        const SizedBox(width: 13),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF34483B)), maxLines: 2, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 4),
+          Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black54, height: 1.25), maxLines: 2, overflow: TextOverflow.ellipsis),
         ])),
       ])),
     ),
-  ]));
+  );
 }
 
 class StaffAccountsPage extends StatefulWidget {
@@ -11198,6 +11181,152 @@ class _PreviewHomeState extends State<PreviewHome> {
 }
 
 
+class TajirFarmAiPage extends StatefulWidget {
+  final List<Map<String, dynamic>> expenses, harvests;
+  final String? initialTool;
+  const TajirFarmAiPage({super.key, required this.expenses, required this.harvests, this.initialTool});
+  @override
+  State<TajirFarmAiPage> createState() => _TajirFarmAiPageState();
+}
+
+class _TajirFarmAiPageState extends State<TajirFarmAiPage> with SingleTickerProviderStateMixin {
+  static const String base = 'https://api-v2.appdeploy.ai/app/tajir-afriqon-one-n7w5tv';
+  late final TabController tabs;
+  final question = TextEditingController(), crop = TextEditingController(), symptoms = TextEditingController(), location = TextEditingController();
+  final picker = ImagePicker();
+  final chat = <Map<String,String>>[];
+  XFile? cropPhoto, receiptPhoto;
+  String cropResult = '', receiptResult = '', reportResult = '';
+  bool chatBusy = false, cropBusy = false, receiptBusy = false, reportBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final i = widget.initialTool == 'crop' ? 1 : widget.initialTool == 'receipt' ? 2 : widget.initialTool == 'performance' ? 3 : 0;
+    tabs = TabController(length: 4, vsync: this, initialIndex: i);
+  }
+  @override
+  void dispose() { tabs.dispose(); question.dispose(); crop.dispose(); symptoms.dispose(); location.dispose(); super.dispose(); }
+
+  Future<Map<String,dynamic>> post(String route, Map<String,dynamic> body) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final req = await client.postUrl(Uri.parse(base + '/api/farm-ai/' + route)).timeout(const Duration(seconds: 20));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode(body));
+      final res = await req.close().timeout(const Duration(seconds: 90));
+      final raw = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
+      dynamic decoded;
+      try { decoded = jsonDecode(raw); } catch (_) { decoded = <String,dynamic>{}; }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        final m = decoded is Map ? decoded : <String,dynamic>{};
+        throw Exception((m['error'] ?? m['message'] ?? 'AI service error ' + res.statusCode.toString()).toString());
+      }
+      return decoded is Map<String,dynamic> ? decoded : <String,dynamic>{};
+    } finally { client.close(force: true); }
+  }
+  String friendly(Object e) {
+    final m = e.toString().replaceFirst('Exception: ', '');
+    if (m.toLowerCase().contains('socketexception') || m.toLowerCase().contains('failed host lookup')) return 'Internet is required for AI. Connect and try again. Your farm records remain saved offline.';
+    if (m.toLowerCase().contains('timeout')) return 'The AI service took too long. Please try again.';
+    return m;
+  }
+  Future<void> ask() async {
+    final q = question.text.trim();
+    if (q.length < 5 || chatBusy) return;
+    setState(() { chat.add({'role':'user','content':q}); question.clear(); chatBusy=true; });
+    try {
+      final hist = chat.length > 1 ? chat.sublist(0,chat.length-1).take(8).toList() : <Map<String,String>>[];
+      final r = await post('ask', {'question':q,'history':hist});
+      if (mounted) setState(() => chat.add({'role':'assistant','content':(r['answer'] ?? 'No answer returned.').toString()}));
+    } catch(e) { if(mounted) setState(() => chat.add({'role':'assistant','content':friendly(e)})); }
+    finally { if(mounted) setState(() => chatBusy=false); }
+  }
+  Future<XFile?> pick() async {
+    return await picker.pickImage(source:ImageSource.camera,imageQuality:80,maxWidth:1600)
+      ?? await picker.pickImage(source:ImageSource.gallery,imageQuality:80,maxWidth:1600);
+  }
+  String mime(XFile f) {
+    final n=f.name.toLowerCase();
+    return n.endsWith('.png')?'image/png':n.endsWith('.webp')?'image/webp':'image/jpeg';
+  }
+  Future<void> diagnose() async {
+    if(cropPhoto==null || cropBusy) { setState(()=>cropResult='Take or select a crop photo first.'); return; }
+    setState(()=>cropBusy=true);
+    try {
+      final r=await post('diagnose-crop', {'imageData':base64Encode(await cropPhoto!.readAsBytes()),'mimeType':mime(cropPhoto!),'crop':crop.text,'symptoms':symptoms.text,'location':location.text});
+      if(mounted) setState(()=>cropResult=(r['diagnosis']??'No assessment returned.').toString());
+    } catch(e) { if(mounted) setState(()=>cropResult=friendly(e)); }
+    finally { if(mounted) setState(()=>cropBusy=false); }
+  }
+  Future<void> readReceipt() async {
+    if(receiptPhoto==null || receiptBusy) { setState(()=>receiptResult='Take or select a receipt photo first.'); return; }
+    setState(()=>receiptBusy=true);
+    try {
+      final r=await post('read-receipt', {'imageData':base64Encode(await receiptPhoto!.readAsBytes()),'mimeType':mime(receiptPhoto!)});
+      if(mounted) setState(()=>receiptResult=(r['result']??'No readable details returned.').toString());
+    } catch(e) { if(mounted) setState(()=>receiptResult=friendly(e)); }
+    finally { if(mounted) setState(()=>receiptBusy=false); }
+  }
+  Future<void> performance() async {
+    if(reportBusy) return;
+    setState(()=>reportBusy=true);
+    final ex=widget.expenses.map((r)=>{'item':(r['description']??r['item']??'Farm expense').toString(),'category':(r['category']??'Farm expense').toString(),'amount':r['amount_kes']??r['amount']??0,'date':(r['recorded_at']??r['date']??'').toString()}).toList();
+    final ha=widget.harvests.map((r)=>{'crop':(r['description']??r['crop']??'Unspecified crop').toString(),'bags':r['bags']??0,'pricePerBag':r['price_per_bag']??r['pricePerBag']??0,'date':(r['recorded_at']??r['date']??'').toString()}).toList();
+    final cost=ex.fold<double>(0,(v,r)=>v+((r['amount'] as num?)?.toDouble()??0));
+    final sales=ha.fold<double>(0,(v,r)=>v+(((r['bags'] as num?)?.toDouble()??0)*((r['pricePerBag'] as num?)?.toDouble()??0)));
+    try {
+      final r=await post('performance-report',{'expenses':ex,'harvests':ha,'totals':{'expenses':cost,'revenue':sales,'balance':sales-cost}});
+      if(mounted) setState(()=>reportResult=(r['report']??'No report returned.').toString());
+    } catch(e) { if(mounted) setState(()=>reportResult=friendly(e)); }
+    finally { if(mounted) setState(()=>reportBusy=false); }
+  }
+  Widget result(String s)=>Container(width:double.infinity,margin:const EdgeInsets.only(top:12),padding:const EdgeInsets.all(13),decoration:BoxDecoration(color:const Color(0xFFEAF4EC),borderRadius:BorderRadius.circular(12)),child:SelectableText(s,style:const TextStyle(height:1.4)));
+  Widget page(Widget child)=>SingleChildScrollView(padding:const EdgeInsets.all(16),child:child);
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('TAJIR FARM AI'),bottom:TabBar(controller:tabs,isScrollable:true,tabs:const [Tab(text:'Ask AI'),Tab(text:'Crop photo'),Tab(text:'Receipt'),Tab(text:'Performance')])),
+    body:Column(children:[
+      Container(width:double.infinity,color:const Color(0xFFEAF4EC),padding:const EdgeInsets.all(9),child:const Text('AI needs internet. Farm records can still be saved offline.',style:TextStyle(color:brandGreen,fontSize:12))),
+      Expanded(child:TabBarView(controller:tabs,children:[
+        page(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('Ask TAJIR Farm AI',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          const Text('Ask about crops, livestock, soil, pests, disease, fertilizer, planting, rainfall and farm costs.'),
+          Container(height:300,margin:const EdgeInsets.symmetric(vertical:12),padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:Colors.grey.shade100,borderRadius:BorderRadius.circular(12)),child:chat.isEmpty?const Center(child:Text('What is happening on your farm?')):ListView(children:chat.map((m)=>Align(alignment:m['role']=='user'?Alignment.centerRight:Alignment.centerLeft,child:Container(margin:const EdgeInsets.all(5),padding:const EdgeInsets.all(10),constraints:const BoxConstraints(maxWidth:300),decoration:BoxDecoration(color:m['role']=='user'?const Color(0xFFDCEFE0):Colors.white,borderRadius:BorderRadius.circular(10)),child:Text(m['content']??'')))).toList())),
+          TextField(controller:question,minLines:2,maxLines:4,decoration:const InputDecoration(border:OutlineInputBorder(),hintText:'Describe your farm question')),
+          const SizedBox(height:8),FilledButton(onPressed:chatBusy?null:ask,child:Text(chatBusy?'Thinking…':'Ask farm AI')),
+        ])),
+        page(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('AI crop photo diagnosis',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          TextField(controller:crop,decoration:const InputDecoration(labelText:'Crop / variety')),
+          TextField(controller:location,decoration:const InputDecoration(labelText:'Village / county')),
+          TextField(controller:symptoms,minLines:2,maxLines:4,decoration:const InputDecoration(labelText:'Symptoms noticed')),
+          OutlinedButton.icon(onPressed:cropBusy?null:()async{final f=await pick();if(mounted&&f!=null)setState(()=>cropPhoto=f);},icon:const Icon(Icons.camera_alt),label:Text(cropPhoto?.name??'Take or choose crop photo')),
+          if(cropBusy)const LinearProgressIndicator(),
+          FilledButton(onPressed:cropBusy?null:diagnose,child:Text(cropBusy?'Assessing photo…':'Diagnose crop photo')),
+          if(cropResult.isNotEmpty)result(cropResult),
+        ])),
+        page(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('AI receipt and invoice reader',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          const Text('Check extracted amounts against the original receipt before recording an expense.'),
+          OutlinedButton.icon(onPressed:receiptBusy?null:()async{final f=await pick();if(mounted&&f!=null)setState(()=>receiptPhoto=f);},icon:const Icon(Icons.document_scanner),label:Text(receiptPhoto?.name??'Take or choose receipt photo')),
+          if(receiptBusy)const LinearProgressIndicator(),
+          FilledButton(onPressed:receiptBusy?null:readReceipt,child:Text(receiptBusy?'Reading…':'Read receipt')),
+          if(receiptResult.isNotEmpty)result(receiptResult),
+        ])),
+        page(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('AI farm performance report',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          Text('Uses '+widget.expenses.length.toString()+' expense records and '+widget.harvests.length.toString()+' harvest records.'),
+          FilledButton(onPressed:reportBusy||(widget.expenses.isEmpty&&widget.harvests.isEmpty)?null:performance,child:Text(reportBusy?'Preparing…':'Generate performance report')),
+          if(reportBusy)const LinearProgressIndicator(),
+          if(reportResult.isNotEmpty)result(reportResult),
+          const Text('Harvest sale values are estimates unless prices and payments are recorded. Incomplete records are not a verified profit-and-loss statement.'),
+        ])),
+      ])),
+    ]),
+  );
+}
+
 /// Native TAJIR HARVEST field-record workspace.
 /// Records are saved locally on this device; server sync is intentionally not
 /// claimed until the production table mapping and sync policy are verified.
@@ -11483,8 +11612,10 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
             _serviceTile('Harvest', 'Record bags & bag weight', Icons.grass_rounded, true, () => _farms.isEmpty ? _notice('Register a farm first.') : _addEntry('harvest')),
             _serviceTile('Research & Advisory', 'Evidence-based farm guidance', Icons.science_rounded, false, () => _moduleNotice('Research & Advisory')),
             _serviceTile('Risk & Insurance', 'Farm risk & cover records', Icons.shield_outlined, false, () => _moduleNotice('Risk & Insurance')),
-            _serviceTile('Farm AI', 'Ask farming questions online', Icons.psychology_alt_rounded, false, () => _moduleNotice('Farm AI')),
-            _serviceTile('Receipt Reader', 'Capture and review receipts', Icons.document_scanner_rounded, false, () => _moduleNotice('Receipt Reader')),
+            _serviceTile('Farm AI', 'Ask farming questions online', Icons.psychology_alt_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => TajirFarmAiPage(expenses: _expenses, harvests: _harvests)))),
+            _serviceTile('Crop Photo Diagnosis', 'AI assessment of crop photos', Icons.camera_alt_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => TajirFarmAiPage(expenses: _expenses, harvests: _harvests, initialTool: 'crop')))),
+            _serviceTile('Receipt Reader', 'AI reads farm receipts & invoices', Icons.document_scanner_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => TajirFarmAiPage(expenses: _expenses, harvests: _harvests, initialTool: 'receipt')))),
+            _serviceTile('AI Farm Performance', 'Analyse recorded costs & harvest', Icons.query_stats_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => TajirFarmAiPage(expenses: _expenses, harvests: _harvests, initialTool: 'performance')))),
           ]),
           const SizedBox(height: 16),
           if (_error != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.red)))),
