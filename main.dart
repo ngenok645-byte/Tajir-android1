@@ -11313,6 +11313,7 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
   }
 
   Future<void> _addEntry(String kind) async {
+    _selectedFarmId = _farms.isEmpty ? null : _farms.first['id'].toString();
     final description = TextEditingController();
     final quantity = TextEditingController();
     final amount = TextEditingController();
