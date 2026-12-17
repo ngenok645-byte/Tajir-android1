@@ -7112,7 +7112,7 @@ class _DashboardPageState extends State<DashboardPage> {
       children: [
         _dashboardSummaryCard('Marketplace','Browse products',Icons.storefront,widget.onOpenItems),
         _dashboardSummaryCard('Tractor requests','Book farm services',Icons.agriculture,widget.onOpenTractor),
-        _dashboardSummaryCard('Farm records','Harvest & expenses',Icons.grass,widget.onOpenHarvest),
+        _dashboardSummaryCard('Harvest Guard','Farm, harvest, risk & research',Icons.shield_outlined,widget.onOpenHarvest),
         _dashboardSummaryCard('Business tools','Sales & finances',Icons.analytics,widget.onOpenFinancial),
       ],
     ),
@@ -7126,7 +7126,7 @@ class _DashboardPageState extends State<DashboardPage> {
         _dashboardActionTile('Buy & sell',Icons.shopping_basket,widget.onOpenItems),
         _dashboardActionTile('Tractor hire',Icons.agriculture,widget.onOpenTractor),
         _dashboardActionTile('Measure land',Icons.map_outlined,widget.onOpenTractor),
-        _dashboardActionTile('Farm records',Icons.eco,widget.onOpenHarvest),
+        _dashboardActionTile('Harvest Guard',Icons.shield_outlined,widget.onOpenHarvest),
         _dashboardActionTile('My customers',Icons.people_outline,widget.onOpenCustomers),
         _dashboardActionTile('Reports',Icons.bar_chart,widget.onOpenFinancial),
       ],
