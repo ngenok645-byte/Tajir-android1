@@ -342,6 +342,8 @@ jobs:
 
           flutter pub add geolocator shared_preferences connectivity_plus image_picker flutter_secure_storage
           flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
           # Work around an Android Lint detector crash in the current toolchain.
           # This skips only the release lint analysis task; APK compilation remains enabled.
           # Disable the broken lint task across ALL Android subprojects (including plugins).
@@ -402,7 +404,7 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.tajirfresh.tajir_app'"
           echo "$BADGING" | grep -F "versionCode='${GITHUB_RUN_NUMBER}'"
-          echo "$BADGING" | grep -F "application-label:'TAJIR'"
+          echo "$BADGING" | grep -F "application-label:'TAJIR AFRIQON'"
           echo "APK package, build number, app label and file size verified."
 
       - name: Sign TAJIR Android APK
