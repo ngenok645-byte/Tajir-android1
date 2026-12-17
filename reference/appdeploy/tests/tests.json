@@ -1,0 +1,72 @@
+[
+  {
+    "name": "Navigate the main agricultural workspaces",
+    "sanity": true,
+    "viewport": "mobile",
+    "covers": [
+      "mobile-first dashboard navigation",
+      "marketplace workspace",
+      "tractor services workspace",
+      "farm management workspace"
+    ],
+    "description": "Verifies the primary mobile navigation opens the core marketplace, tractor and farm workspaces.",
+    "steps": [
+      "Open the TAJIR AFRIQON home dashboard",
+      "Open Marketplace from the navigation",
+      "Open Tractor Services, then Farm Management"
+    ],
+    "expected": "Each selected workspace opens with its own heading, useful summary and visible actions."
+  },
+  {
+    "name": "Create a tractor service request",
+    "viewport": "mobile",
+    "covers": [
+      "tractor service request creation",
+      "service type and acreage capture",
+      "request confirmation"
+    ],
+    "description": "Verifies a farmer can enter a service type and acreage and see the new request in the request list.",
+    "steps": [
+      "Open Tractor Services",
+      "Create a request for Harrowing and enter 2 acres",
+      "Submit the request"
+    ],
+    "expected": "A new Harrowing request for 2 acres appears in the service request list."
+  },
+  {
+    "name": "Add a farm activity and inspect harvest records",
+    "viewport": "desktop",
+    "covers": [
+      "farm activity tracking",
+      "farm records",
+      "harvest and yield workspace"
+    ],
+    "description": "Verifies farm activity records can be added and harvest records can be viewed.",
+    "steps": [
+      "Open Farm Management",
+      "Add an activity with a crop and activity description",
+      "Open Harvest"
+    ],
+    "expected": "The activity appears in the farm activity list and the Harvest workspace displays harvest and yield information."
+  },
+  {
+    "name": "Register and sign in with Kenyan phone and PIN",
+    "viewport": "mobile",
+    "covers": ["Kenyan phone and four-digit PIN registration", "backend PIN authentication", "account sign-in and sign-out"],
+    "description": "Verifies a user can create an account without SMS OTP, sign out and authenticate with the registered phone number and PIN.",
+    "steps": ["Open Accounts & Branches and choose Create an account", "Enter a full name, a valid National ID, a Kenyan mobile number and a four-digit PIN", "Submit registration and confirm the signed-in account appears", "Sign out, enter the same phone number and PIN, then sign in"],
+    "expected": "The new account is created, the account summary shows the registered user, and signing in again succeeds without an SMS OTP."
+  },
+  {
+    "name": "Validate incomplete marketplace listing",
+    "viewport": "desktop",
+    "covers": ["marketplace listing validation", "invalid input guardrail"],
+    "description": "Verifies incomplete product listings are not added.",
+    "steps": [
+      "Open Marketplace",
+      "Choose Add product and leave the product name empty",
+      "Submit the listing"
+    ],
+    "expected": "A visible validation message appears and no blank product is added."
+  }
+]
