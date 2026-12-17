@@ -342,6 +342,9 @@ jobs:
 
           # All runtime dependencies are declared and version-constrained in native/pubspec.yaml.
           flutter pub get
+          # flutter create generates a placeholder widget_test.dart that targets a different package.
+          # Keep the TAJIR-specific V1 tests and remove only that unused template test.
+          rm -f test/widget_test.dart
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
           # Work around an Android Lint detector crash in the current toolchain.
