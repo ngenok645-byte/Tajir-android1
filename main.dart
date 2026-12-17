@@ -7088,29 +7088,50 @@ class _DashboardPageState extends State<DashboardPage> {
   }
   @override Widget build(BuildContext context) => RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(18), children: [
     Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF0E5630), Color(0xFF269653)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [BoxShadow(color: brandGreen.withOpacity(.18), blurRadius: 16, offset: const Offset(0, 7))],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.white.withOpacity(.16), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.agriculture, color: Colors.white, size: 30)),
-          const Spacer(),
-          const Icon(Icons.wb_sunny_outlined, color: Colors.white70, size: 25),
-        ]),
-        const SizedBox(height: 18),
-        const Text('WELCOME TO TAJIR', style: TextStyle(color: Colors.white70, fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 5),
-        const Text('Growing trade.\nConnecting farmers.', style: TextStyle(color: Colors.white, fontSize: 25, height: 1.15, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 10),
-        Text(role, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: const Color(0xFFF4F1E7), borderRadius: BorderRadius.circular(20)),
+      child: Row(children: [
+        Container(width: 54,height: 54,decoration: BoxDecoration(color: const Color(0xFF0E5630),borderRadius: BorderRadius.circular(16)),child: const Icon(Icons.agriculture,color: Color(0xFFFFD36A),size: 30)),
+        const SizedBox(width: 14),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
+          const Text('TAJIR AFRIQON',style: TextStyle(color: Color(0xFF0E5630),fontSize: 18,fontWeight: FontWeight.w900,letterSpacing: .5)),
+          const SizedBox(height: 3),
+          const Text('Connecting Markets. Empowering Businesses.',style: TextStyle(color: Colors.black54,fontSize: 11)),
+          const SizedBox(height: 5),
+          Text(role,style: const TextStyle(color: Color(0xFF0E5630),fontSize: 12,fontWeight: FontWeight.w600)),
+        ])),
+        const Icon(Icons.notifications_none,color: Color(0xFF0E5630),size: 25),
       ]),
     ),
-    const SizedBox(height: 16),
-    const SizedBox(height: 14),
+    const SizedBox(height: 18),
+    const Text('Your business at a glance',style: TextStyle(fontSize: 20,fontWeight: FontWeight.w900,color: Color(0xFF173D2A))),
+    const SizedBox(height: 10),
+    GridView.count(
+      crossAxisCount: 2,shrinkWrap: true,physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,crossAxisSpacing: 10,childAspectRatio: 1.75,
+      children: [
+        _dashboardSummaryCard('Marketplace','Browse products',Icons.storefront,widget.onOpenItems),
+        _dashboardSummaryCard('Tractor requests','Book farm services',Icons.agriculture,widget.onOpenTractor),
+        _dashboardSummaryCard('Farm records','Harvest & expenses',Icons.grass,widget.onOpenHarvest),
+        _dashboardSummaryCard('Business tools','Sales & finances',Icons.analytics,widget.onOpenFinancial),
+      ],
+    ),
+    const SizedBox(height: 20),
+    const Text('What would you like to do?',style: TextStyle(fontSize: 19,fontWeight: FontWeight.w900,color: Color(0xFF173D2A))),
+    const SizedBox(height: 10),
+    GridView.count(
+      crossAxisCount: 3,shrinkWrap: true,physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 10,crossAxisSpacing: 10,childAspectRatio: .95,
+      children: [
+        _dashboardActionTile('Buy & sell',Icons.shopping_basket,widget.onOpenItems),
+        _dashboardActionTile('Tractor hire',Icons.agriculture,widget.onOpenTractor),
+        _dashboardActionTile('Measure land',Icons.map_outlined,widget.onOpenTractor),
+        _dashboardActionTile('Farm records',Icons.eco,widget.onOpenHarvest),
+        _dashboardActionTile('My customers',Icons.people_outline,widget.onOpenCustomers),
+        _dashboardActionTile('Reports',Icons.bar_chart,widget.onOpenFinancial),
+      ],
+    ),
+    const SizedBox(height: 18),
     Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -7292,6 +7313,28 @@ class _DashboardPageState extends State<DashboardPage> {
     ),
   ]));
 }
+
+Widget _dashboardSummaryCard(String title,String subtitle,IconData icon,VoidCallback? onTap) => Card(
+  elevation: 1,color: Colors.white,shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  child: InkWell(borderRadius: BorderRadius.circular(16),onTap:onTap ?? _noDashboardAction,
+    child: Padding(padding: const EdgeInsets.all(13),child: Row(children:[
+      CircleAvatar(backgroundColor: const Color(0xFFEAF4EC),child: Icon(icon,color: const Color(0xFF0E5630))),
+      const SizedBox(width: 9),Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,crossAxisAlignment: CrossAxisAlignment.start,children:[
+        Text(title,style: const TextStyle(fontWeight: FontWeight.w800,fontSize: 13,color: Color(0xFF173D2A))),
+        const SizedBox(height: 3),Text(subtitle,style: const TextStyle(fontSize: 10,color: Colors.black54),maxLines: 2,overflow: TextOverflow.ellipsis),
+      ])),
+    ]))),
+  ),
+);
+Widget _dashboardActionTile(String title,IconData icon,VoidCallback? onTap) => Card(
+  elevation: 0,color: Colors.white,shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15),side: const BorderSide(color: Color(0xFFE7E8E1))),
+  child: InkWell(borderRadius: BorderRadius.circular(15),onTap:onTap ?? _noDashboardAction,
+    child: Padding(padding: const EdgeInsets.all(8),child: Column(mainAxisAlignment: MainAxisAlignment.center,children:[
+      CircleAvatar(radius: 22,backgroundColor: const Color(0xFFEAF4EC),child: Icon(icon,color: const Color(0xFF0E5630),size: 23)),
+      const SizedBox(height: 8),Text(title,textAlign: TextAlign.center,style: const TextStyle(fontWeight: FontWeight.w700,fontSize: 11,color: Color(0xFF173D2A))),
+    ]))),
+  ),
+);
 
 class StaffAccountsPage extends StatefulWidget {
   const StaffAccountsPage({super.key});
