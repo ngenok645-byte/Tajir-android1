@@ -6843,6 +6843,18 @@ class _HomeShellState extends State<HomeShell> {
                 padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
                 child: Text('MORE', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.1)),
               ),
+              const Divider(),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text('HARVEST GUARD', style: TextStyle(fontWeight: FontWeight.w700, color: brandGreen, letterSpacing: 1.0)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.agriculture_rounded, color: brandGreen),
+                title: const Text('Farm Management & Harvest'),
+                subtitle: const Text('Farm profiles, field records and harvest workspace'),
+                selected: index == pages.length - 1,
+                onTap: () { Navigator.pop(sheetContext); selectPage(pages.length - 1); },
+              ),
               if (!director && branchManager) ...[
                 ListTile(
                   leading: const Icon(Icons.people),
@@ -6892,7 +6904,7 @@ class _HomeShellState extends State<HomeShell> {
     final wide = MediaQuery.of(context).size.width >= 600;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('TAJIR'),
+        title: const Text('TAJIR AFRIQON'),
         actions: [
           // Keep update access visible on the main dashboard instead of hiding
           // it inside the overflow menu. Users can check and install without
