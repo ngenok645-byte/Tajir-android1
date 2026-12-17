@@ -7001,7 +7001,38 @@ class _HomeShellState extends State<HomeShell> {
           ),
         const TajirDirectorContacts(),
         Expanded(child: Row(children: [
-          if (wide) NavigationRail(minWidth: 76, minExtendedWidth: 76, selectedIndex: index, onDestinationSelected: selectPage, labelType: NavigationRailLabelType.none, destinations: List.generate(labels.length, (i) => NavigationRailDestination(icon: Tooltip(message: labels[i], child: Icon(icons[i])), selectedIcon: Tooltip(message: labels[i], child: Icon(icons[i], color: brandGreen)), label: Text(labels[i])))),
+          if (wide) Container(
+            width: 104,
+            color: const Color(0xFF123F2D),
+            child: NavigationRail(
+              backgroundColor: const Color(0xFF123F2D),
+              minWidth: 76,
+              minExtendedWidth: 104,
+              groupAlignment: -0.88,
+              selectedIndex: index,
+              onDestinationSelected: selectPage,
+              labelType: NavigationRailLabelType.none,
+              unselectedIconTheme: const IconThemeData(color: Color(0xFFD8E7DC), size: 27),
+              selectedIconTheme: const IconThemeData(color: Colors.white, size: 27),
+              leading: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 18, 8, 22),
+                child: Container(
+                  width: 76, height: 76,
+                  decoration: BoxDecoration(color: const Color(0xFF1E5A40), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFF47785C))),
+                  child: const Icon(Icons.agriculture_rounded, color: Color(0xFFFFD66B), size: 39),
+                ),
+              ),
+              destinations: List.generate(labels.length, (i) => NavigationRailDestination(
+                icon: Tooltip(message: labels[i], child: Icon(icons[i])),
+                selectedIcon: Tooltip(message: labels[i], child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: const Color(0xFF286B49), borderRadius: BorderRadius.circular(15)),
+                  child: Icon(icons[i], color: Colors.white),
+                )),
+                label: Text(labels[i]),
+              )),
+            ),
+          ),
           Expanded(child: IndexedStack(index: index, children: pages)),
         ])),
       ]),
