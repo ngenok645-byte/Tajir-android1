@@ -7077,8 +7077,12 @@ class DashboardPage extends StatefulWidget {
   @override State<DashboardPage> createState() => _DashboardPageState();
 }
 class _DashboardPageState extends State<DashboardPage> {
-  String role = 'Loading role…'; List<Map<String,dynamic>> stock = [], branches = [], pendingRequests = []; String? error, selectedBranch; bool director = false, accountant = false, branchManager = false;
+  String role = 'Loading role…';
+  List<Map<String,dynamic>> stock = [], branches = [], pendingRequests = [];
+  String? error, selectedBranch;
+  bool director = false, accountant = false, branchManager = false;
   @override void initState() { super.initState(); load(); }
+
   Future<void> load() async {
     try {
       final db = Supabase.instance.client;
@@ -7096,82 +7100,79 @@ class _DashboardPageState extends State<DashboardPage> {
       if(selectedBranch==null||!branches.any((b)=>b['id'].toString()==selectedBranch))selectedBranch=branches.isEmpty?null:branches.first['id'].toString();
       if(director){final q=await db.from('branch_requests').select('id,proposed_name,proposed_code,address,notes').eq('status','pending').order('created_at');pendingRequests=List<Map<String,dynamic>>.from(q);}
       if(mounted)setState(() { role = '${p['display_name'] ?? 'User'} • $roleName'; stock = List<Map<String,dynamic>>.from(s); });
-    } catch(e) { setState(() => error = friendlyError(e)); }
+    } catch(e) { if(mounted)setState(() => error = friendlyError(e)); }
   }
+
   @override
   Widget build(BuildContext context) => RefreshIndicator(
     onRefresh: load,
     child: LayoutBuilder(builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 720 ? 4 : constraints.maxWidth >= 440 ? 2 : 1;
+      final wide = constraints.maxWidth >= 520;
       final metricCards = <Widget>[
         _dashboardMetric('Marketplace listings', stock.length.toString(), 'Across trade categories', Icons.inventory_2_rounded),
-        _dashboardMetric('Tractor services', 'Open', 'Plough, harrow, spray and transport', Icons.agriculture_rounded),
-        _dashboardMetric('Branch network', branches.length.toString().padLeft(2, '0'), 'Active TAJIR branches', Icons.storefront_rounded),
-        _dashboardMetric('Pending branch requests', pendingRequests.length.toString(), 'Awaiting TAJIR review', Icons.assignment_turned_in_rounded),
+        _dashboardMetric('Tractor requests', 'View', 'Service bookings and jobs', Icons.agriculture_rounded),
+        _dashboardMetric('Farm records', 'Open', 'Activities, costs and harvest', Icons.eco_rounded),
+        _dashboardMetric('Business tools', 'Ready', 'Track sales and costs', Icons.account_balance_wallet_outlined),
       ];
       final actions = <Widget>[
         _dashboardAction('Buy or sell produce', 'Cereals, inputs and farm supplies', Icons.storefront_rounded, const Color(0xFFFFF4DE), const Color(0xFF9A6A22), widget.onOpenItems),
         _dashboardAction('Book a tractor', 'Plough, harrow, spray and transport', Icons.agriculture_rounded, const Color(0xFFEAF4EC), brandGreen, widget.onOpenTractor),
         _dashboardAction('Manage a farm', 'Activities, costs and crop progress', Icons.assignment_rounded, const Color(0xFFEAF4EC), brandGreen, widget.onOpenHarvest),
         _dashboardAction('Explore harvest', 'Yield, sales and seasonal planning', Icons.grass_rounded, const Color(0xFFFFF4DE), const Color(0xFF9A6A22), widget.onOpenHarvest),
+        _dashboardAction('Business tools', 'Sales, expenses and financial records', Icons.account_balance_wallet_outlined, const Color(0xFFEAF4EC), brandGreen, widget.onOpenFinancial),
+        _dashboardAction('TAJIR support', 'Accounts, help and contact options', Icons.support_agent_rounded, const Color(0xFFFFF4DE), const Color(0xFF9A6A22), widget.onOpenOversight),
       ];
       return ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [Color(0xFF123F2D), Color(0xFF286B49)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: [BoxShadow(color: brandGreen.withOpacity(.16), blurRadius: 16, offset: const Offset(0, 7))],
-            ),
-            child: Row(children: [
-              Container(width: 54, height: 54, decoration: BoxDecoration(color: Colors.white.withOpacity(.13), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.agriculture_rounded, color: Color(0xFFFFD66B), size: 32)),
-              const SizedBox(width: 14),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('TAJIR AFRIQON', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.3)),
-                const Text('Your daily field desk', style: TextStyle(color: Color(0xFFFFD66B), fontSize: 19, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 5),
-                Text(role, style: const TextStyle(color: Colors.white, fontSize: 12)),
-              ])),
-              const Icon(Icons.wb_sunny_outlined, color: Colors.white70, size: 25),
+          GridView.count(
+            crossAxisCount: wide ? 2 : 1,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 12, mainAxisSpacing: 12,
+            childAspectRatio: wide ? 2.05 : 3.15,
+            children: metricCards,
+          ),
+          const SizedBox(height: 30),
+          const Text('YOUR DAILY FIELD DESK', style: TextStyle(fontSize: 11, color: Color(0xFF9AA69C), fontWeight: FontWeight.w900, letterSpacing: 2.0)),
+          const SizedBox(height: 10),
+          const Text('What would you like to do?', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Color(0xFF203D2D))),
+          const SizedBox(height: 16),
+          GridView.count(
+            crossAxisCount: wide ? 2 : 1,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 12, mainAxisSpacing: 12,
+            childAspectRatio: wide ? 2.0 : 3.0,
+            children: actions,
+          ),
+          const SizedBox(height: 20),
+          _dashboardSectionCard(
+            title: 'Recent tractor requests',
+            actionLabel: 'View all',
+            onAction: widget.onOpenTractor,
+            child: Column(children: [
+              _dashboardPreviewRow(Icons.agriculture_rounded, 'Tractor service bookings', 'View requests, locations and job status', 'Open', widget.onOpenTractor),
+              const Divider(height: 1, indent: 64),
+              _dashboardPreviewRow(Icons.map_outlined, 'Land measurement', 'Measure and register farm boundaries', 'Open', widget.onOpenHarvest),
             ]),
           ),
           const SizedBox(height: 18),
-          GridView.count(
-            crossAxisCount: columns, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: columns == 1 ? 3.1 : 1.65,
-            children: metricCards,
-          ),
-          const SizedBox(height: 24),
-          const Text('YOUR DAILY FIELD DESK', style: TextStyle(fontSize: 11, color: brandGreen, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
-          const SizedBox(height: 7),
-          const Text('What would you like to do?', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: Color(0xFF203D2D))),
-          const SizedBox(height: 14),
-          GridView.count(
-            crossAxisCount: columns >= 4 ? 2 : columns, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: columns == 1 ? 3.0 : 1.75,
-            children: actions,
-          ),
-          const SizedBox(height: 16),
-          Card(
-            elevation: 0, color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFFE5EAE3))),
-            child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Expanded(child: Text('Marketplace highlights', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-                TextButton.icon(onPressed: widget.onOpenItems, icon: const Icon(Icons.arrow_outward_rounded, size: 16), label: const Text('Open market')),
-              ]),
-              const Divider(height: 18),
-              if (stock.isEmpty) const ListTile(leading: CircleAvatar(child: Icon(Icons.inventory_2_outlined)), title: Text('Marketplace stock'), subtitle: Text('Open the marketplace to view available products and prices.')),
-              ...stock.take(3).map((item) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.grain_rounded, color: brandGreen)),
-                title: Text((item['product_name'] ?? item['name'] ?? item['item_name'] ?? 'Farm product').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text((item['branch_name'] ?? item['branch'] ?? 'TAJIR marketplace').toString()),
-                trailing: Text((item['selling_price'] ?? item['price'] ?? '').toString().isEmpty ? 'Ask seller' : 'KSh ${(item['selling_price'] ?? item['price'])}', style: const TextStyle(fontWeight: FontWeight.w800, color: brandGreen)),
+          _dashboardSectionCard(
+            title: 'Marketplace highlights',
+            actionLabel: 'Open market',
+            onAction: widget.onOpenItems,
+            child: Column(children: [
+              if (stock.isEmpty)
+                const Padding(padding: EdgeInsets.all(14), child: Text('Your marketplace listings will appear here when available.', style: TextStyle(color: Colors.black54))),
+              ...stock.take(3).map((item) => _dashboardPreviewRow(
+                Icons.grain_rounded,
+                (item['product_name'] ?? item['name'] ?? item['item_name'] ?? 'Farm product').toString(),
+                (item['branch_name'] ?? item['branch'] ?? 'TAJIR marketplace').toString(),
+                (item['selling_price'] ?? item['price'] ?? '').toString().isEmpty ? 'Ask seller' : 'KSh ${item['selling_price'] ?? item['price']}',
+                widget.onOpenItems,
               )),
-            ])),
+            ]),
           ),
           if (director && pendingRequests.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -7184,36 +7185,61 @@ class _DashboardPageState extends State<DashboardPage> {
             )),
           ],
           if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Colors.red))),
+          const SizedBox(height: 16),
+          Text(role, style: const TextStyle(color: Colors.black38, fontSize: 11)),
         ],
       );
     }),
   );
 
+  Widget _dashboardSectionCard({required String title, required String actionLabel, required VoidCallback? onAction, required Widget child}) => Card(
+    elevation: 0, color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFFE7EAE4))),
+    child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF30483A)))),
+        TextButton.icon(onPressed: onAction, icon: const Icon(Icons.north_east_rounded, size: 16), label: Text(actionLabel)),
+      ]),
+      const Divider(height: 18),
+      child,
+    ])),
+  );
+
+  Widget _dashboardPreviewRow(IconData icon, String title, String subtitle, String trailing, VoidCallback? onTap) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    onTap: onTap,
+    leading: Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFFEAF2EB), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: const Color(0xFF47785C), size: 24)),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF34483B)), maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.black54), maxLines: 2, overflow: TextOverflow.ellipsis),
+    trailing: Text(trailing, style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF42684F), fontSize: 12)),
+  );
+
   Widget _dashboardMetric(String title, String value, String subtitle, IconData icon) => Card(
-    elevation: 0, color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17), side: const BorderSide(color: Color(0xFFE6EAE3))),
-    child: Padding(padding: const EdgeInsets.all(13), child: Row(children: [
-      Container(width: 46, height: 46, decoration: BoxDecoration(color: const Color(0xFFEAF2EB), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: brandGreen, size: 24)),
-      const SizedBox(width: 11),
+    elevation: 0, color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19), side: const BorderSide(color: Color(0xFFE7EAE4))),
+    child: Padding(padding: const EdgeInsets.all(15), child: Row(children: [
+      Container(width: 52, height: 52, decoration: BoxDecoration(color: const Color(0xFFEDF3EE), borderRadius: BorderRadius.circular(17)), child: Icon(icon, color: const Color(0xFF47785C), size: 26)),
+      const SizedBox(width: 13),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-        Text(title, style: const TextStyle(fontSize: 11, color: Colors.black54), maxLines: 2, overflow: TextOverflow.ellipsis),
-        Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF244B36))),
-        Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.black45), maxLines: 2, overflow: TextOverflow.ellipsis),
+        Text(title, style: const TextStyle(fontSize: 12, color: Colors.black54), maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF244B36))),
+        Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black45), maxLines: 2, overflow: TextOverflow.ellipsis),
       ])),
     ])),
   );
 
   Widget _dashboardAction(String title, String subtitle, IconData icon, Color tint, Color iconColor, VoidCallback? onTap) => Card(
-    elevation: 0, color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17), side: const BorderSide(color: Color(0xFFE6EAE3))),
-    child: InkWell(borderRadius: BorderRadius.circular(17), onTap: onTap ?? _noDashboardAction,
-      child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
-        Container(width: 48, height: 48, decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: iconColor, size: 25)),
-        const SizedBox(width: 12),
+    elevation: 0, color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19), side: const BorderSide(color: Color(0xFFE7EAE4))),
+    child: InkWell(borderRadius: BorderRadius.circular(19), onTap: onTap ?? _noDashboardAction,
+      child: Padding(padding: const EdgeInsets.all(15), child: Row(children: [
+        Container(width: 52, height: 52, decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(16)), child: Icon(icon, color: iconColor, size: 27)),
+        const SizedBox(width: 13),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800), maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF34483B)), maxLines: 2, overflow: TextOverflow.ellipsis),
           const SizedBox(height: 4),
-          Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.black54, height: 1.25), maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black54, height: 1.25), maxLines: 2, overflow: TextOverflow.ellipsis),
         ])),
-        const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: brandGreen),
       ])),
     ),
   );
