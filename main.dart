@@ -3820,6 +3820,36 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
   double sum=0;for(var i=0;i<xy.length;i++){final a=xy[i],b=xy[(i+1)%xy.length];sum+=a.x*b.y-b.x*a.y;}return sum.abs()/2;
  }
  double get acres=>areaM2/4046.8564224;
+ double _landPointDistance(Map a, Map b)=>Geolocator.distanceBetween(
+  (a['lat'] as num).toDouble(),(a['lng'] as num).toDouble(),
+  (b['lat'] as num).toDouble(),(b['lng'] as num).toDouble());
+ Future<Map<String,dynamic>?> _findSavedLandDuplicate(List<Map<String,dynamic>> boundary,double measuredArea)async{
+  final user=Supabase.instance.client.auth.currentUser;if(user==null)return null;
+  final prefs=await SharedPreferences.getInstance();
+  final rows=(prefs.getStringList('tajir_land_measurements_${user.id}')??<String>[])
+    .map((v)=>Map<String,dynamic>.from(jsonDecode(v) as Map))
+    .where((r)=>r['measurement_type']=='area').toList();
+  for(final row in rows){
+   final oldArea=(row['area_m2'] as num?)?.toDouble()??0;
+   if(oldArea<=0||measuredArea<=0)continue;
+   final ratio=math.min(oldArea,measuredArea)/math.max(oldArea,measuredArea);
+   if(ratio<0.80)continue;
+   final oldPoints=(row['points'] as List?)?.whereType<Map>().toList()??<Map>[];
+   if(oldPoints.length<3)continue;
+   double directedMean(List<Map> from,List<Map> to){
+    var sum=0.0;
+    for(final p in from){
+     var nearest=double.infinity;
+     for(final q in to){final d=_landPointDistance(p,q);if(d<nearest)nearest=d;}
+     sum+=nearest;
+    }
+    return sum/from.length;
+   }
+   final mean=(directedMean(boundary,oldPoints)+directedMean(oldPoints,boundary))/2;
+   if(mean<=15)return row;
+  }
+  return null;
+ }
  Future<void> start()async{
   var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();
   if(p==LocationPermission.deniedForever){setState(()=>message='Location permission is blocked. Open Android app settings and allow precise location.');await Geolocator.openAppSettings();return;}
@@ -3842,6 +3872,19 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
    final user=Supabase.instance.client.auth.currentUser;if(user==null)throw Exception('Sign in before saving.');
    final id='${user.id}_${DateTime.now().microsecondsSinceEpoch}';
    final coords=points.map((p)=>{'lat':p.latitude,'lng':p.longitude,'accuracy_m':p.accuracy,'time':p.timestamp.toUtc().toIso8601String()}).toList();
+   if(measurementType=='area'){
+    final duplicate=await _findSavedLandDuplicate(coords,areaM2);
+    if(duplicate!=null){
+     if(!mounted)return;
+     setState(()=>saving=false);
+     final useExisting=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('This land is already saved'),
+      content:Text('A matching land boundary is already recorded on this phone. Its saved size is ${((duplicate['area_m2'] as num).toDouble()/4046.8564224).toStringAsFixed(3)} acres. TAJIR will reuse that land record instead of creating a duplicate.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Close')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Use saved land'))]));
+     if(useExisting==true&&mounted){Navigator.pop(context,{'acres':(duplicate['area_acres'] as num?)?.toDouble()??0.0,'farm_id':duplicate['farm_id']});}
+     return;
+    }
+   }
    final distance=routeDistance;
    String? ownerProfileId; String? serviceBookingId;
    Map<String,dynamic>? ownProfile;
@@ -3929,7 +3972,28 @@ class _TajirLandMeasurePageState extends State<TajirLandMeasurePage>{
 }
 class _LandBoundaryPainter extends CustomPainter{
  final List<Position> points;_LandBoundaryPainter(this.points);
- @override void paint(Canvas c,Size s){if(points.isEmpty)return;final minA=points.map((p)=>p.latitude).reduce((a,b)=>math.min(a,b).toDouble()),maxA=points.map((p)=>p.latitude).reduce((a,b)=>math.max(a,b).toDouble()),minB=points.map((p)=>p.longitude).reduce(math.min),maxB=points.map((p)=>p.longitude).reduce(math.max);final dx=(maxB-minB).abs()<1e-9?1e-9:maxB-minB,dy=(maxA-minA).abs()<1e-9?1e-9:maxA-minA;final path=Path();for(var i=0;i<points.length;i++){final x=10+(points[i].longitude-minB)/dx*(s.width-20),y=s.height-10-(points[i].latitude-minA)/dy*(s.height-20);if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}final fill=Paint()..color=brandGreen.withOpacity(.12);final line=Paint()..color=brandGreen..strokeWidth=3..style=PaintingStyle.stroke;if(points.length>2)c.drawPath(Path.from(path)..close(),fill);c.drawPath(path,line);}
+ @override void paint(Canvas c,Size s){
+  if(points.isEmpty)return;
+  final minLat=points.map((p)=>p.latitude).reduce(math.min),maxLat=points.map((p)=>p.latitude).reduce(math.max);
+  final minLon=points.map((p)=>p.longitude).reduce(math.min),maxLon=points.map((p)=>p.longitude).reduce(math.max);
+  final midLat=(minLat+maxLat)/2,cosLat=math.cos(midLat*math.pi/180);
+  final rawW=math.max((maxLon-minLon).abs()*cosLat,1e-9),rawH=math.max((maxLat-minLat).abs(),1e-9);
+  const pad=22.0;final scale=math.min((s.width-2*pad)/rawW,(s.height-2*pad)/rawH);
+  final drawW=rawW*scale,drawH=rawH*scale,offX=(s.width-drawW)/2,offY=(s.height-drawH)/2;
+  Offset pos(Position p)=>Offset(offX+(p.longitude-minLon)*cosLat*scale,s.height-offY-(p.latitude-minLat)*scale);
+  final path=Path()..moveTo(pos(points.first).dx,pos(points.first).dy);
+  for(final p in points.skip(1)){final q=pos(p);path.lineTo(q.dx,q.dy);}
+  final fill=Paint()..color=brandGreen.withOpacity(.16)..style=PaintingStyle.fill;
+  final outline=Paint()..color=brandGreen..strokeWidth=3..strokeJoin=StrokeJoin.round..style=PaintingStyle.stroke;
+  if(points.length>=3){final closed=Path.from(path)..close();c.drawPath(closed,fill);c.drawPath(closed,outline);}
+  else{c.drawPath(path,outline);}
+  final dot=Paint()..color=brandGreen;
+  for(var i=0;i<points.length;i++){c.drawCircle(pos(points[i]),i==0?6:3.5,dot);}
+  if(points.length>=3){
+   final first=pos(points.first);
+   c.drawCircle(first,9,Paint()..color=Colors.white..style=PaintingStyle.stroke..strokeWidth=2);
+  }
+ }
  @override bool shouldRepaint(covariant _LandBoundaryPainter old)=>old.points!=points;
 }
 
