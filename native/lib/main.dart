@@ -139,7 +139,7 @@ Future<void> showTajirReceipt(
   final confirmedPaid = totalPaid ?? (status.toLowerCase() == 'verified' || status.toLowerCase() == 'paid' ? amount : 0);
   final outstanding = balance ?? ((invoiceTotal ?? amount) - confirmedPaid).clamp(0, double.infinity).toDouble();
   final lines = <String>[
-    'TAJIR GROUP LIMITED',
+    'TAJIR AFRIQON',
     'Connecting Markets. Empowering Businesses.',
     receiptType.toUpperCase(),
     'Receipt: $receiptNumber',
@@ -172,7 +172,7 @@ Future<void> showTajirReceipt(
               children: [
                 const Icon(Icons.receipt_long, color: brandGreen, size: 34),
                 const SizedBox(height: 6),
-                const Text('TAJIR GROUP LIMITED', textAlign: TextAlign.center,
+                const Text('TAJIR AFRIQON', textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: brandGreen)),
                 const Text('Connecting Markets. Empowering Businesses.',
                   textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
