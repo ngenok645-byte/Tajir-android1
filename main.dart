@@ -6747,13 +6747,14 @@ class _HomeShellState extends State<HomeShell> {
   List<Widget> get pages {
     if (accountant && !director && !branchManager) {
       return [
-        DashboardPage(onOpenItems: () => selectPage(1), onOpenFinancial: () => selectPage(2)),
+        DashboardPage(onOpenItems: () => selectPage(1), onOpenFinancial: () => selectPage(2), onOpenHarvest: () => selectPage(3)),
         const StockPage(),
         const FinancialRecordsPage(),
+        const TajirHarvestWorkspace(),
       ];
     }
     return [
-      DashboardPage(onOpenTractor: () => selectPage(5), onOpenCustomers: () => selectPage(4), onOpenItems: () => selectPage(3), onOpenFinancial: () => selectPage(6), onOpenStaff: () => selectPage(7), onOpenPrices: () => selectPage(8), onOpenCustomRequests: () => selectPage(9), onOpenMarketplacePrices: () => selectPage(10), onOpenTractorRates: () => selectPage(11), onOpenOversight: () => selectPage(12), onOpenOrders: () => selectPage(13)),
+      DashboardPage(onOpenTractor: () => selectPage(5), onOpenCustomers: () => selectPage(4), onOpenItems: () => selectPage(3), onOpenFinancial: () => selectPage(6), onOpenStaff: () => selectPage(7), onOpenPrices: () => selectPage(8), onOpenCustomRequests: () => selectPage(9), onOpenMarketplacePrices: () => selectPage(10), onOpenTractorRates: () => selectPage(11), onOpenOversight: () => selectPage(12), onOpenOrders: () => selectPage(13), onOpenHarvest: () => selectPage(pages.length - 1)),
       const PurchasePage(), const SalePage(), const StockPage(), const CustomersPage(), const TractorServicesPage(),
       if (director || accountant || branchManager) const FinancialRecordsPage(),
       if (director) const StaffAccountsPage(),
@@ -6764,6 +6765,7 @@ class _HomeShellState extends State<HomeShell> {
       if (director) const DirectorMasterOversightPage(),
       if (director) const DirectorOrdersPage(),
       if (director) const ProductTraceabilityPage(),
+      const TajirHarvestWorkspace(),
     ];
   }
   List<String> get labels => accountant && !director && !branchManager
@@ -7058,7 +7060,8 @@ class DashboardPage extends StatefulWidget {
   final VoidCallback? onOpenTractorRates;
   final VoidCallback? onOpenOversight;
   final VoidCallback? onOpenOrders;
-  const DashboardPage({super.key, this.onOpenTractor, this.onOpenCustomers, this.onOpenItems, this.onOpenFinancial, this.onOpenStaff, this.onOpenPrices, this.onOpenCustomRequests, this.onOpenMarketplacePrices, this.onOpenTractorRates, this.onOpenOversight, this.onOpenOrders});
+  final VoidCallback? onOpenHarvest;
+  const DashboardPage({super.key, this.onOpenTractor, this.onOpenCustomers, this.onOpenItems, this.onOpenFinancial, this.onOpenStaff, this.onOpenPrices, this.onOpenCustomRequests, this.onOpenMarketplacePrices, this.onOpenTractorRates, this.onOpenOversight, this.onOpenOrders, this.onOpenHarvest});
   @override State<DashboardPage> createState() => _DashboardPageState();
 }
 class _DashboardPageState extends State<DashboardPage> {
@@ -7107,6 +7110,26 @@ class _DashboardPageState extends State<DashboardPage> {
       ]),
     ),
     const SizedBox(height: 16),
+    const SizedBox(height: 14),
+    Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: widget.onOpenHarvest ?? _noDashboardAction,
+        child: const Padding(
+          padding: EdgeInsets.all(18),
+          child: Row(children: [
+            CircleAvatar(radius: 25, backgroundColor: Color(0xFFFFF4D8), child: Icon(Icons.grass, color: Color(0xFF9A6A00), size: 28)),
+            SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('FARM MANAGEMENT & HARVEST', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              SizedBox(height: 3),
+              Text('Record farms, field activities, expenses and harvests. Entries save on this phone when offline.', style: TextStyle(color: Colors.black54)),
+            ])),
+            Icon(Icons.chevron_right, color: brandGreen),
+          ]),
+        ),
+      ),
+    ),
     Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -11172,4 +11195,321 @@ class _PreviewHomeState extends State<PreviewHome> {
       ),
     );
   }
+}
+
+
+/// Native TAJIR HARVEST field-record workspace.
+/// Records are saved locally on this device; server sync is intentionally not
+/// claimed until the production table mapping and sync policy are verified.
+class TajirHarvestWorkspace extends StatefulWidget {
+  const TajirHarvestWorkspace({super.key});
+  @override
+  State<TajirHarvestWorkspace> createState() => _TajirHarvestWorkspaceState();
+}
+
+class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
+  static const String _keyPrefix = 'tajir_harvest_local_v1_';
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+  List<Map<String, dynamic>> _farms = [];
+  List<Map<String, dynamic>> _activities = [];
+  List<Map<String, dynamic>> _expenses = [];
+  List<Map<String, dynamic>> _harvests = [];
+
+  String get _storageKey {
+    final userId = tajirBackendConfigured
+        ? (Supabase.instance.client.auth.currentUser?.id ?? 'signed-out')
+        : 'device';
+    return '$_keyPrefix$userId';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLocal();
+  }
+
+  Future<void> _loadLocal() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          _farms = _asRows(decoded['farms']);
+          _activities = _asRows(decoded['activities']);
+          _expenses = _asRows(decoded['expenses']);
+          _harvests = _asRows(decoded['harvests']);
+        }
+      }
+    } catch (_) {
+      _error = 'Some saved farm records could not be read on this phone.';
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  List<Map<String, dynamic>> _asRows(dynamic value) {
+    if (value is! List) return [];
+    return value.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> _persist() async {
+    setState(() => _saving = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode({
+        'farms': _farms,
+        'activities': _activities,
+        'expenses': _expenses,
+        'harvests': _harvests,
+      }));
+      _error = null;
+    } catch (_) {
+      _error = 'Could not save this record on the phone. Check available storage.';
+    }
+    if (mounted) setState(() => _saving = false);
+  }
+
+  Future<void> _addFarm() async {
+    final name = TextEditingController();
+    final location = TextEditingController();
+    final crop = TextEditingController();
+    final acres = TextEditingController();
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add farm'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Farm name')),
+          TextField(controller: location, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Village / location')),
+          TextField(controller: crop, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Main crop (optional)')),
+          TextField(controller: acres, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Area in acres')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save farm')),
+        ],
+      ),
+    );
+    if (result == true) {
+      final area = double.tryParse(acres.text.trim());
+      if (name.text.trim().isEmpty || area == null || area <= 0) {
+        _notice('Enter a farm name and a valid acreage.');
+      } else {
+        _farms.insert(0, {
+          'id': DateTime.now().microsecondsSinceEpoch.toString(),
+          'name': name.text.trim(),
+          'location': location.text.trim(),
+          'crop': crop.text.trim(),
+          'acres': area,
+          'created_at': DateTime.now().toIso8601String(),
+          'sync_status': 'pending_local',
+        });
+        await _persist();
+      }
+    }
+    name.dispose(); location.dispose(); crop.dispose(); acres.dispose();
+  }
+
+  Future<void> _addEntry(String kind) async {
+    final description = TextEditingController();
+    final quantity = TextEditingController();
+    final amount = TextEditingController();
+    String unit = kind == 'harvest' ? 'bags (90 kg each)' : 'KES';
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(kind == 'activity' ? 'Record field activity' : kind == 'expense' ? 'Record farm expense' : 'Record harvest'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: _farms.isEmpty ? null : _farms.first['id'].toString(),
+            decoration: const InputDecoration(labelText: 'Farm'),
+            items: _farms.map((farm) => DropdownMenuItem<String>(
+              value: farm['id'].toString(),
+              child: Text(farm['name'].toString(), overflow: TextOverflow.ellipsis),
+            )).toList(),
+            onChanged: (value) { _selectedFarmId = value; },
+          ),
+          TextField(controller: description, textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(labelText: kind == 'activity' ? 'Activity (e.g. planting, weeding)' : kind == 'expense' ? 'Expense (e.g. seed, fertilizer, labour)' : 'Crop / variety')),
+          if (kind == 'harvest')
+            TextField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Bags harvested')),
+          if (kind == 'expense')
+            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount (KSh)')),
+          if (kind == 'activity')
+            TextField(controller: amount, keyboardType: TextInputType.text, decoration: const InputDecoration(labelText: 'Notes (optional)')),
+          if (kind == 'harvest')
+            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Average bag weight in kg', hintText: '90')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save record')),
+        ],
+      ),
+    );
+    if (result == true) {
+      if (_farms.isEmpty) {
+        _notice('Add a farm first, then record activities, expenses or harvest.');
+      } else if ((_selectedFarmId ?? '').isEmpty || description.text.trim().isEmpty) {
+        _notice('Choose a farm and complete the description.');
+      } else {
+        final row = <String, dynamic>{
+          'id': DateTime.now().microsecondsSinceEpoch.toString(),
+          'farm_id': _selectedFarmId,
+          'description': description.text.trim(),
+          'recorded_at': DateTime.now().toIso8601String(),
+          'sync_status': 'pending_local',
+        };
+        if (kind == 'expense') {
+          final value = double.tryParse(amount.text.trim());
+          if (value == null || value <= 0) {
+            _notice('Enter a valid expense amount.');
+          } else {
+            row['amount_kes'] = value;
+            _expenses.insert(0, row);
+            await _persist();
+          }
+        } else if (kind == 'harvest') {
+          final bags = double.tryParse(quantity.text.trim());
+          final kg = double.tryParse(amount.text.trim().isEmpty ? '90' : amount.text.trim());
+          if (bags == null || bags <= 0 || kg == null || kg <= 0) {
+            _notice('Enter valid harvested bags and bag weight.');
+          } else {
+            row['bags'] = bags;
+            row['bag_weight_kg'] = kg;
+            row['total_kg'] = bags * kg;
+            _harvests.insert(0, row);
+            await _persist();
+          }
+        } else {
+          row['notes'] = amount.text.trim();
+          _activities.insert(0, row);
+          await _persist();
+        }
+      }
+    }
+    description.dispose(); quantity.dispose(); amount.dispose();
+  }
+
+  String? _selectedFarmId;
+
+  void _notice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _farmName(dynamic id) {
+    final found = _farms.where((farm) => farm['id'].toString() == id.toString());
+    return found.isEmpty ? 'Farm' : found.first['name'].toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    final totalExpenses = _expenses.fold<double>(0, (sum, row) => sum + ((row['amount_kes'] as num?)?.toDouble() ?? 0));
+    final totalBags = _harvests.fold<double>(0, (sum, row) => sum + ((row['bags'] as num?)?.toDouble() ?? 0));
+    return Scaffold(
+      appBar: AppBar(title: const Text('TAJIR HARVEST')),
+      body: RefreshIndicator(
+        onRefresh: _loadLocal,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF145A32), Color(0xFF2E8B57)]),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.agriculture, color: Colors.white, size: 32),
+              SizedBox(height: 8),
+              Text('Farm records that work offline', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
+              SizedBox(height: 5),
+              Text('Save farm details, field work, expenses and harvests on this phone. Internet is not required for these entries.', style: TextStyle(color: Colors.white70)),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          if (_error != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.red)))),
+          if (_saving) const LinearProgressIndicator(),
+          Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Farm overview', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              _metric('Farms', _farms.length.toString(), Icons.landscape),
+              _metric('Activities', _activities.length.toString(), Icons.agriculture),
+              _metric('Expenses', 'KSh ${totalExpenses.toStringAsFixed(0)}', Icons.payments),
+              _metric('Harvest', '${totalBags.toStringAsFixed(1)} bags', Icons.grass),
+            ]),
+            const SizedBox(height: 12),
+            FilledButton.icon(onPressed: _addFarm, icon: const Icon(Icons.add_location_alt), label: const Text('Add farm')),
+          ]))),
+          const SizedBox(height: 10),
+          const Text('Field records', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.tonalIcon(onPressed: _farms.isEmpty ? null : () => _addEntry('activity'), icon: const Icon(Icons.agriculture), label: const Text('Activity')),
+            FilledButton.tonalIcon(onPressed: _farms.isEmpty ? null : () => _addEntry('expense'), icon: const Icon(Icons.payments), label: const Text('Expense')),
+            FilledButton.tonalIcon(onPressed: _farms.isEmpty ? null : () => _addEntry('harvest'), icon: const Icon(Icons.grass), label: const Text('Harvest')),
+          ]),
+          const SizedBox(height: 14),
+          const Text('My farms', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          if (_farms.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No farms saved yet. Add your first farm to begin.'))),
+          ..._farms.map((farm) => Card(child: ListTile(
+            leading: const CircleAvatar(backgroundColor: Color(0xFFEAF4EC), child: Icon(Icons.landscape, color: brandGreen)),
+            title: Text(farm['name'].toString()),
+            subtitle: Text('${farm['location'] ?? 'Location not set'} • ${farm['crop'] ?? 'Crop not set'}'),
+            trailing: Text('${farm['acres']} acres', style: const TextStyle(fontWeight: FontWeight.bold)),
+          ))),
+          const SizedBox(height: 12),
+          const Text('Recent records', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ...[
+            ..._activities.map((row) => {...row, '_kind': 'Field activity'}),
+            ..._expenses.map((row) => {...row, '_kind': 'Farm expense'}),
+            ..._harvests.map((row) => {...row, '_kind': 'Harvest'}),
+          ].take(30).map((row) => Card(child: ListTile(
+            leading: Icon(row['_kind'] == 'Farm expense' ? Icons.payments : row['_kind'] == 'Harvest' ? Icons.grass : Icons.agriculture, color: brandGreen),
+            title: Text('${row['_kind']}: ${row['description']}'),
+            subtitle: Text('${_farmName(row['farm_id'])} • Saved locally • Pending sync'),
+            trailing: row['amount_kes'] != null
+                ? Text('KSh ${(row['amount_kes'] as num).toStringAsFixed(0)}')
+                : row['bags'] != null
+                    ? Text('${row['bags']} bags')
+                    : const Icon(Icons.cloud_upload_outlined),
+          ))),
+          const SizedBox(height: 12),
+          Card(child: ListTile(
+            leading: const Icon(Icons.cloud_off, color: Colors.deepOrange),
+            title: const Text('Offline storage status'),
+            subtitle: const Text('These records are stored on this device. Automatic cloud sync is not enabled for this new workspace yet; keep this phone until sync is added and verified.'),
+          )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.psychology_alt_outlined, color: brandGreen),
+            title: const Text('Farm AI adviser'),
+            subtitle: const Text('AI advice requires an internet connection and a verified native AI service connection.'),
+            trailing: const Icon(Icons.lock_clock_outlined),
+            onTap: () => showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+              title: const Text('Farm AI adviser'),
+              content: const Text('The native AI service is not connected in this build yet. Farm records can still be captured offline.'),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+            )),
+          )),
+          const SizedBox(height: 24),
+        ]),
+      ),
+    );
+  }
+
+  Widget _metric(String label, String value, IconData icon) => Container(
+    constraints: const BoxConstraints(minWidth: 125),
+    padding: const EdgeInsets.all(11),
+    decoration: BoxDecoration(color: const Color(0xFFEAF4EC), borderRadius: BorderRadius.circular(12)),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, color: brandGreen, size: 20),
+      const SizedBox(width: 7),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
+      ]),
+    ]),
+  );
 }
