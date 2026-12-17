@@ -1,0 +1,1 @@
+Refresh Android wrapper build for the latest live TAJIR AFRIQON One deployment (including Farm AI and receipt reader).
