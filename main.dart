@@ -7314,27 +7314,70 @@ class _DashboardPageState extends State<DashboardPage> {
   ]));
 }
 
-Widget _dashboardSummaryCard(String title,String subtitle,IconData icon,VoidCallback? onTap) => Card(
-  elevation: 1,color: Colors.white,shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-  child: InkWell(borderRadius: BorderRadius.circular(16),onTap:onTap ?? _noDashboardAction,
-    child: Padding(padding: const EdgeInsets.all(13),child: Row(children:[
-      CircleAvatar(backgroundColor: const Color(0xFFEAF4EC),child: Icon(icon,color: const Color(0xFF0E5630))),
-      const SizedBox(width: 9),Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,crossAxisAlignment: CrossAxisAlignment.start,children:[
-        Text(title,style: const TextStyle(fontWeight: FontWeight.w800,fontSize: 13,color: Color(0xFF173D2A))),
-        const SizedBox(height: 3),Text(subtitle,style: const TextStyle(fontSize: 10,color: Colors.black54),maxLines: 2,overflow: TextOverflow.ellipsis),
-      ])),
-    ]))),
-  ),
-);
-Widget _dashboardActionTile(String title,IconData icon,VoidCallback? onTap) => Card(
-  elevation: 0,color: Colors.white,shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15),side: const BorderSide(color: Color(0xFFE7E8E1))),
-  child: InkWell(borderRadius: BorderRadius.circular(15),onTap:onTap ?? _noDashboardAction,
-    child: Padding(padding: const EdgeInsets.all(8),child: Column(mainAxisAlignment: MainAxisAlignment.center,children:[
-      CircleAvatar(radius: 22,backgroundColor: const Color(0xFFEAF4EC),child: Icon(icon,color: const Color(0xFF0E5630),size: 23)),
-      const SizedBox(height: 8),Text(title,textAlign: TextAlign.center,style: const TextStyle(fontWeight: FontWeight.w700,fontSize: 11,color: Color(0xFF173D2A))),
-    ]))),
-  ),
-);
+Widget _dashboardSummaryCard(String title, String subtitle, IconData icon, VoidCallback? onTap) {
+  return Card(
+    elevation: 1,
+    color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap ?? _noDashboardAction,
+      child: Padding(
+        padding: const EdgeInsets.all(13),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: const Color(0xFFEAF4EC),
+              child: Icon(icon, color: const Color(0xFF0E5630)),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF173D2A))),
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.black54), maxLines: 2, overflow: TextOverflow.ellipsis),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _dashboardActionTile(String title, IconData icon, VoidCallback? onTap) {
+  return Card(
+    elevation: 0,
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(15),
+      side: const BorderSide(color: Color(0xFFE7E8E1)),
+    ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(15),
+      onTap: onTap ?? _noDashboardAction,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: const Color(0xFFEAF4EC),
+              child: Icon(icon, color: const Color(0xFF0E5630), size: 23),
+            ),
+            const SizedBox(height: 8),
+            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11, color: Color(0xFF173D2A))),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 class StaffAccountsPage extends StatefulWidget {
   const StaffAccountsPage({super.key});
