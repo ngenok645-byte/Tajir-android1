@@ -3977,8 +3977,8 @@ class _LandBoundaryPainter extends CustomPainter{
   final minLat=points.map((p)=>p.latitude).reduce(math.min),maxLat=points.map((p)=>p.latitude).reduce(math.max);
   final minLon=points.map((p)=>p.longitude).reduce(math.min),maxLon=points.map((p)=>p.longitude).reduce(math.max);
   final midLat=(minLat+maxLat)/2,cosLat=math.cos(midLat*math.pi/180);
-  final rawW=math.max((maxLon-minLon).abs()*cosLat,1e-9),rawH=math.max((maxLat-minLat).abs(),1e-9);
-  const pad=22.0;final scale=math.min((s.width-2*pad)/rawW,(s.height-2*pad)/rawH);
+  final rawW=math.max((maxLon-minLon).abs()*cosLat,1e-9).toDouble(),rawH=math.max((maxLat-minLat).abs(),1e-9).toDouble();
+  const pad=22.0;final scale=math.min((s.width-2*pad)/rawW,(s.height-2*pad)/rawH).toDouble();
   final drawW=rawW*scale,drawH=rawH*scale,offX=(s.width-drawW)/2,offY=(s.height-drawH)/2;
   Offset pos(Position p)=>Offset(offX+(p.longitude-minLon)*cosLat*scale,s.height-offY-(p.latitude-minLat)*scale);
   final path=Path()..moveTo(pos(points.first).dx,pos(points.first).dy);
