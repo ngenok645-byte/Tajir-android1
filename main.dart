@@ -7089,18 +7089,18 @@ class _DashboardPageState extends State<DashboardPage> {
   @override Widget build(BuildContext context) => RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(18), children: [
     Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: const Color(0xFFF4F1E7), borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF0B5D35), Color(0xFF16834B), Color(0xFFB68A24)], begin: Alignment.topLeft, end: Alignment.bottomRight), borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Color(0x330B5D35), blurRadius: 16, offset: Offset(0, 7))]),
       child: Row(children: [
-        Container(width: 54,height: 54,decoration: BoxDecoration(color: const Color(0xFF0E5630),borderRadius: BorderRadius.circular(16)),child: const Icon(Icons.agriculture,color: Color(0xFFFFD36A),size: 30)),
+        Container(width: 58,height: 58,decoration: BoxDecoration(color: const Color(0x33FFFFFF),borderRadius: BorderRadius.circular(18),border: Border.all(color: const Color(0x66FFFFFF))),child: const Icon(Icons.agriculture,color: Color(0xFFFFD36A),size: 34)),
         const SizedBox(width: 14),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
-          const Text('TAJIR AFRIQON',style: TextStyle(color: Color(0xFF0E5630),fontSize: 18,fontWeight: FontWeight.w900,letterSpacing: .5)),
+          const Text('TAJIR AFRIQON',style: TextStyle(color: Colors.white,fontSize: 19,fontWeight: FontWeight.w900,letterSpacing: .7)),
           const SizedBox(height: 3),
-          const Text('Connecting Markets. Empowering Businesses.',style: TextStyle(color: Colors.black54,fontSize: 11)),
+          const Text('Connecting Markets. Empowering Businesses.',style: TextStyle(color: Color(0xFFEAF7ED),fontSize: 11,fontWeight: FontWeight.w500)),
           const SizedBox(height: 5),
-          Text(role,style: const TextStyle(color: Color(0xFF0E5630),fontSize: 12,fontWeight: FontWeight.w600)),
+          Text(role,style: const TextStyle(color: Color(0xFFFFE7A6),fontSize: 12,fontWeight: FontWeight.w700)),
         ])),
-        const Icon(Icons.notifications_none,color: Color(0xFF0E5630),size: 25),
+        const Icon(Icons.notifications_none,color: Colors.white,size: 25),
       ]),
     ),
     const SizedBox(height: 18),
@@ -7314,66 +7314,78 @@ class _DashboardPageState extends State<DashboardPage> {
   ]));
 }
 
+Color _dashboardColor(String title) {
+  switch (title) {
+    case 'Marketplace':
+    case 'Buy & sell': return const Color(0xFF16834B);
+    case 'Tractor requests':
+    case 'Tractor hire': return const Color(0xFF147FA3);
+    case 'Farm records': return const Color(0xFFB47B18);
+    case 'Business tools':
+    case 'Reports': return const Color(0xFF7652B5);
+    case 'Measure land': return const Color(0xFF008F86);
+    case 'My customers': return const Color(0xFFD45C36);
+    default: return const Color(0xFF16834B);
+  }
+}
+
 Widget _dashboardSummaryCard(String title, String subtitle, IconData icon, VoidCallback? onTap) {
+  final accent = _dashboardColor(title);
   return Card(
-    elevation: 1,
+    elevation: 3,
     color: Colors.white,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    shadowColor: accent.withOpacity(.18),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     child: InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       onTap: onTap ?? _noDashboardAction,
       child: Padding(
-        padding: const EdgeInsets.all(13),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: const Color(0xFFEAF4EC),
-              child: Icon(icon, color: const Color(0xFF0E5630)),
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Color(0xFF173D2A))),
-                  const SizedBox(height: 3),
-                  Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.black54), maxLines: 2, overflow: TextOverflow.ellipsis),
-                ],
-              ),
-            ),
-          ],
-        ),
+        padding: const EdgeInsets.all(12),
+        child: Row(children: [
+          Container(width: 43, height: 43, decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [accent, accent.withOpacity(.72)]),
+            borderRadius: BorderRadius.circular(14),
+          ), child: Icon(icon, color: Colors.white, size: 23)),
+          const SizedBox(width: 10),
+          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: accent)),
+              const SizedBox(height: 3),
+              Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.black54),
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+            ])),
+        ]),
       ),
     ),
   );
 }
 
 Widget _dashboardActionTile(String title, IconData icon, VoidCallback? onTap) {
+  final accent = _dashboardColor(title);
   return Card(
-    elevation: 0,
+    elevation: 2,
+    shadowColor: accent.withOpacity(.20),
     color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(15),
-      side: const BorderSide(color: Color(0xFFE7E8E1)),
-    ),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17),
+      side: BorderSide(color: accent.withOpacity(.22), width: 1.2)),
     child: InkWell(
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(17),
       onTap: onTap ?? _noDashboardAction,
       child: Padding(
         padding: const EdgeInsets.all(8),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: const Color(0xFFEAF4EC),
-              child: Icon(icon, color: const Color(0xFF0E5630), size: 23),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Container(width: 48, height: 48,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                colors: [accent, accent.withOpacity(.72)]),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [BoxShadow(color: accent.withOpacity(.22), blurRadius: 8, offset: const Offset(0, 3))],
             ),
-            const SizedBox(height: 8),
-            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11, color: Color(0xFF173D2A))),
-          ],
-        ),
+            child: Icon(icon, color: Colors.white, size: 25)),
+          const SizedBox(height: 8),
+          Text(title, textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11, color: accent)),
+        ]),
       ),
     ),
   );
