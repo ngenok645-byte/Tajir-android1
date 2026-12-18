@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'farm_business_academy.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -875,17 +876,27 @@ class _TajirNotificationConversationPageState extends State<TajirNotificationCon
 class TajirDirectorContacts extends StatelessWidget {
   const TajirDirectorContacts({super.key});
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerLeft,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-      child: OutlinedButton.icon(
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const TajirContactsPage()),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const TajirContactsPage()),
+          ),
+          icon: const Icon(Icons.contacts_outlined),
+          label: const Text('Search contacts'),
         ),
-        icon: const Icon(Icons.contacts_outlined),
-        label: const Text('Search contacts'),
-      ),
+        FilledButton.tonalIcon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const TajirFarmBusinessAcademyPage()),
+          ),
+          icon: const Icon(Icons.school_outlined),
+          label: const Text('Farm Business Academy'),
+        ),
+      ],
     ),
   );
 }
