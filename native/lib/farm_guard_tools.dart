@@ -165,7 +165,8 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
-              if (_accountUnavailable) _accountRequired(),\n              if (!_accountUnavailable && title == 'Risk & Insurance') _riskContent(),
+              if (_accountUnavailable) _accountRequired(),
+              if (!_accountUnavailable && title == 'Risk & Insurance') _riskContent(),
               if (!_accountUnavailable && title == 'Research & Advisory') _researchContent(),
               if (!_accountUnavailable && title == 'Farm AI') _diagnosisContent(),
             ]),
