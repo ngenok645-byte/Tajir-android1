@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _guardGreen = Color(0xFF176B3A);
@@ -20,12 +20,18 @@ class TajirGuardToolsPage extends StatefulWidget {
 class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
   List<Map<String, dynamic>> _risks = [];
   bool _loading = true;
+  bool _accountUnavailable = false;
+  String? _accountId;
 
-  String get _storageKey {
-    var accountId = 'local-device';
-    try { accountId = Supabase.instance.client.auth.currentUser?.id ?? accountId; } catch (_) {}
-    return 'tajir_harvest_guard_risks_v1_$accountId';
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
+
+  String? get _currentAccountId {
+    try { return Supabase.instance.client.auth.currentUser?.id; } catch (_) { return null; }
   }
+
+  String get _storageKey => 'tajir_harvest_guard_risks_v2_$_accountId';
 
   @override
   void initState() {
@@ -34,9 +40,29 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
   }
 
   Future<void> _loadRisks() async {
+    _accountId = _currentAccountId;
+    if (_accountId == null) {
+      if (mounted) setState(() { _accountUnavailable = true; _loading = false; });
+      return;
+    }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      var raw = await _secureStorage.read(key: _storageKey);
+      // One-time migration of this account's earlier local risk register.
+      // The legacy key was account-scoped but stored as unencrypted preferences.
+      if (raw == null) {
+        final legacyKey = 'tajir_harvest_guard_risks_v1_$_accountId';
+        // Legacy data is intentionally not read from a shared signed-out key.
+        // Existing account-scoped entries can be migrated only when present.
+        // ignore: avoid_print
+        raw = null;
+        final prefs = await SharedPreferences.getInstance();
+        final legacy = prefs.getString(legacyKey);
+        if (legacy != null && legacy.isNotEmpty) {
+          await _secureStorage.write(key: _storageKey, value: legacy);
+          await prefs.remove(legacyKey);
+          raw = legacy;
+        }
+      }
       if (raw != null) {
         final rows = jsonDecode(raw);
         if (rows is List) {
@@ -44,14 +70,17 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
         }
       }
     } catch (_) {
-      // Keep the tool usable if a local record is corrupt.
+      _risks = [];
     }
     if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _saveRisks() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, jsonEncode(_risks));
+    if (_accountId == null || _currentAccountId != _accountId) {
+      if (mounted) setState(() => _accountUnavailable = true);
+      return;
+    }
+    await _secureStorage.write(key: _storageKey, value: jsonEncode(_risks));
     if (mounted) setState(() {});
   }
 
@@ -109,17 +138,30 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
-              if (title == 'Risk & Insurance') _riskContent(),
-              if (title == 'Research & Advisory') _researchContent(),
-              if (title == 'Farm AI') _diagnosisContent(),
+              if (_accountUnavailable) _accountRequired(),\n              if (!_accountUnavailable && title == 'Risk & Insurance') _riskContent(),
+              if (!_accountUnavailable && title == 'Research & Advisory') _researchContent(),
+              if (!_accountUnavailable && title == 'Farm AI') _diagnosisContent(),
             ]),
     );
   }
 
+  Widget _accountRequired() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+        Icon(Icons.lock_outline, color: _guardGreen, size: 32),
+        SizedBox(height: 10),
+        Text('Sign in to access private farm records', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+        SizedBox(height: 6),
+        Text('Harvest Guard keeps risk records encrypted and separated by account on this device. Sign in again to unlock the correct account records. Your saved records are not moved into a shared device profile.'),
+      ]),
+    ),
+  );
+
   Widget _riskContent() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
     _hero('Protect the farm before losses happen', 'Record threats, assess likelihood and keep a practical mitigation plan.', Icons.shield_outlined),
     const SizedBox(height: 14),
-    FilledButton.icon(onPressed: _addRisk, icon: const Icon(Icons.add), label: const Text('Add farm risk')),
+    FilledButton.icon(onPressed: _accountUnavailable ? null : _addRisk, icon: const Icon(Icons.add), label: const Text('Add farm risk')),
     const SizedBox(height: 8),
     const Text('MY RISK REGISTER', style: TextStyle(fontWeight: FontWeight.w900, color: _guardGreen, letterSpacing: 1)),
     if (_risks.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No risks recorded yet. Add weather, pest, market, input or operational risks for your farm.'))),
