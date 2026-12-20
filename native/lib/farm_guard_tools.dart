@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _guardGreen = Color(0xFF176B3A);
@@ -51,10 +52,7 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
       // The legacy key was account-scoped but stored as unencrypted preferences.
       if (raw == null) {
         final legacyKey = 'tajir_harvest_guard_risks_v1_$_accountId';
-        // Legacy data is intentionally not read from a shared signed-out key.
-        // Existing account-scoped entries can be migrated only when present.
-        // ignore: avoid_print
-        raw = null;
+        // Never migrate records from a shared signed-out device key.
         final prefs = await SharedPreferences.getInstance();
         final legacy = prefs.getString(legacyKey);
         if (legacy != null && legacy.isNotEmpty) {
