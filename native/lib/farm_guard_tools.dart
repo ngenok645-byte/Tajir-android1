@@ -65,6 +65,10 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
     }
     try {
       var raw = await _secureStorage.read(key: _storageKey);
+      if (_currentAccountId != _accountId) {
+        if (mounted) setState(() { _risks = []; _accountUnavailable = true; _loading = false; });
+        return;
+      }
       // One-time migration of this account's earlier local risk register.
       // The legacy key was account-scoped but stored as unencrypted preferences.
       if (raw == null) {
@@ -74,9 +78,17 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
         final legacy = prefs.getString(legacyKey);
         if (legacy != null && legacy.isNotEmpty) {
           await _secureStorage.write(key: _storageKey, value: legacy);
+          if (_currentAccountId != _accountId) {
+            if (mounted) setState(() { _risks = []; _accountUnavailable = true; _loading = false; });
+            return;
+          }
           await prefs.remove(legacyKey);
           raw = legacy;
         }
+      }
+      if (_currentAccountId != _accountId) {
+        if (mounted) setState(() { _risks = []; _accountUnavailable = true; _loading = false; });
+        return;
       }
       if (raw != null) {
         final rows = jsonDecode(raw);
