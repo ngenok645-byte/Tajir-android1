@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -23,6 +24,7 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
   bool _loading = true;
   bool _accountUnavailable = false;
   String? _accountId;
+  StreamSubscription<AuthState>? _authSubscription;
 
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -37,7 +39,22 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
   @override
   void initState() {
     super.initState();
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
+      final activeAccountId = _currentAccountId;
+      if (activeAccountId != _accountId && mounted) {
+        setState(() {
+          _risks = [];
+          _accountUnavailable = true;
+        });
+      }
+    });
     _loadRisks();
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadRisks() async {
