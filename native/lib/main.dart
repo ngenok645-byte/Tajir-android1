@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'farm_business_academy.dart';
+import 'farm_guard_tools.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -360,7 +361,7 @@ Future<Map<String, dynamic>> checkTajirUpdate() async {
       final pageResponse = await pageRequest.close().timeout(const Duration(seconds: 15));
       await pageResponse.drain();
       if (pageResponse.statusCode != HttpStatus.ok) {
-        return {'status': 'error', 'message': 'GitHub could not provide the latest release (HTTP ${pageResponse.statusCode}).'};
+        return {'status': 'error', 'message': 'TAJIR could not check for an update right now. Please try again later.'};
       }
       final finalUri = pageResponse.redirects.isNotEmpty
           ? pageResponse.redirects.last.location
@@ -375,7 +376,7 @@ Future<Map<String, dynamic>> checkTajirUpdate() async {
       apkUrl = 'https://github.com/ngenok645-byte/Tajir-android1/releases/download/$tag/TAJIR-Android-v$cleanTag-signed.apk';
     } else {
       await apiResponse.drain();
-      return {'status': 'error', 'message': 'The update service returned HTTP ${apiResponse.statusCode}.'};
+      return {'status': 'error', 'message': 'The update service is temporarily unavailable. Please try again later.'};
     }
 
     final cleanTag = tag.replaceFirst(RegExp(r'^[vV]'), '');
@@ -11590,9 +11591,9 @@ class _TajirHarvestWorkspaceState extends State<TajirHarvestWorkspace> {
           GridView.count(crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.48, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), children: [
             _serviceTile('Farm Management', 'Farm profiles & field work', Icons.agriculture_rounded, true, () => _notice('Farm Management is available below. Register a farm to begin.')),
             _serviceTile('Harvest', 'Record bags & bag weight', Icons.grass_rounded, true, () => _farms.isEmpty ? _notice('Register a farm first.') : _addEntry('harvest')),
-            _serviceTile('Research & Advisory', 'Evidence-based farm guidance', Icons.science_rounded, false, () => _moduleNotice('Research & Advisory')),
-            _serviceTile('Risk & Insurance', 'Farm risk & cover records', Icons.shield_outlined, false, () => _moduleNotice('Risk & Insurance')),
-            _serviceTile('Farm AI', 'Ask farming questions online', Icons.psychology_alt_rounded, false, () => _moduleNotice('Farm AI')),
+            _serviceTile('Research & Advisory', 'Evidence-based farm guidance', Icons.science_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirGuardToolsPage(module: 'Research & Advisory')))),
+            _serviceTile('Risk & Insurance', 'Farm risk register & cover checks', Icons.shield_outlined, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirGuardToolsPage(module: 'Risk & Insurance')))),
+            _serviceTile('Farm AI', 'Guided crop issue checker', Icons.psychology_alt_rounded, true, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TajirGuardToolsPage(module: 'Farm AI')))),
             _serviceTile('Receipt Reader', 'Capture and review receipts', Icons.document_scanner_rounded, false, () => _moduleNotice('Receipt Reader')),
           ]),
           const SizedBox(height: 16),
