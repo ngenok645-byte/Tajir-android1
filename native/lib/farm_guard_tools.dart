@@ -22,8 +22,8 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
   bool _loading = true;
 
   String get _storageKey {
-    final user = Supabase.instance.client.auth.currentUser;
-    final accountId = user?.id ?? 'local-device';
+    var accountId = 'local-device';
+    try { accountId = Supabase.instance.client.auth.currentUser?.id ?? accountId; } catch (_) {}
     return 'tajir_harvest_guard_risks_v1_$accountId';
   }
 
@@ -38,10 +38,7 @@ class _TajirGuardToolsPageState extends State<TajirGuardToolsPage> {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
       if (raw != null) {
-        final decoded = (Uri.decodeComponent(raw));
-        final parsed = decoded.isEmpty ? [] : decoded;
-        // Stored data is JSON encoded by jsonEncode; decode through dart:convert.
-        final rows = jsonDecode(parsed);
+        final rows = jsonDecode(raw);
         if (rows is List) {
           _risks = rows.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
         }
