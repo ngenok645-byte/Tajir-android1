@@ -361,7 +361,7 @@ Future<Map<String, dynamic>> checkTajirUpdate() async {
       final pageResponse = await pageRequest.close().timeout(const Duration(seconds: 15));
       await pageResponse.drain();
       if (pageResponse.statusCode != HttpStatus.ok) {
-        return {'status': 'error', 'message': 'GitHub could not provide the latest release (HTTP ${pageResponse.statusCode}).'};
+        return {'status': 'error', 'message': 'TAJIR could not check for an update right now. Please try again later.'};
       }
       final finalUri = pageResponse.redirects.isNotEmpty
           ? pageResponse.redirects.last.location
@@ -376,7 +376,7 @@ Future<Map<String, dynamic>> checkTajirUpdate() async {
       apkUrl = 'https://github.com/ngenok645-byte/Tajir-android1/releases/download/$tag/TAJIR-Android-v$cleanTag-signed.apk';
     } else {
       await apiResponse.drain();
-      return {'status': 'error', 'message': 'The update service returned HTTP ${apiResponse.statusCode}.'};
+      return {'status': 'error', 'message': 'The update service is temporarily unavailable. Please try again later.'};
     }
 
     final cleanTag = tag.replaceFirst(RegExp(r'^[vV]'), '');
