@@ -2842,6 +2842,8 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
    const SizedBox(height:10),
    homeTile(title:'TRACTOR & MACHINERY SERVICES',subtitle:'Book ploughing, planting, harvesting and more',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,section:3,large:true),
    const SizedBox(height:10),
+   TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Manage your farm, activities, expenses and harvest records',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))),
+   const SizedBox(height:10),
    Row(children:[
     Expanded(child:homeTile(title:'MY BOOKINGS',subtitle:'Track farm jobs',imageUrl:TajirPictures.bookings,icon:Icons.calendar_month_outlined,section:4)),
     const SizedBox(width:8),
