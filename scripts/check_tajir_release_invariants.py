@@ -129,6 +129,11 @@ checks = {
         and "customer_list_my_farms" in read("supabase/migrations/20261213090000_customer_tractor_bookings_link_shared_farm.sql")
         and "farm_id" in read("supabase/migrations/20261213090000_customer_tractor_bookings_link_shared_farm.sql")
     ),
+    "client dashboard opens the shared TAJIR HARVEST GUARD workspace": (
+        "TAJIR HARVEST GUARD" in app
+        and "TajirHarvestWorkspace()" in app
+        and "Manage your farm, activities, expenses and harvest records" in app
+    ),
     "offline measurement retries legacy and owner-linked records independently": (
         "var rowSynced=true;" in app
         and "try{await Supabase.instance.client.from('tractor_land_measurements').upsert(shared);}catch(_){rowSynced=false;}" in app
