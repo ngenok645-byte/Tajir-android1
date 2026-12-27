@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -32,7 +33,9 @@ class TajirFarmBusinessAcademyPage extends StatefulWidget {
   @override State<TajirFarmBusinessAcademyPage> createState() => _TajirFarmBusinessAcademyPageState();
 }
 
-class _TajirFarmBusinessAcademyPageState extends State<TajirFarmBusinessAcademyPage> {
+class _TajirFarmBusinessAcademyPageState extends State<TajirFarmBusinessAcademyPage> with WidgetsBindingObserver {
+  Timer? _accessRefreshTimer;
+  bool _refreshingAccess = false;
   final db = Supabase.instance.client;
   final phone = TextEditingController();
   final Set<int> unlocked = {1, 2};
@@ -40,10 +43,28 @@ class _TajirFarmBusinessAcademyPageState extends State<TajirFarmBusinessAcademyP
   bool loading = true, paying = false;
   String? error;
 
-  @override void initState() { super.initState(); loadAccess(); }
-  @override void dispose() { phone.dispose(); super.dispose(); }
+  @override void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    loadAccess();
+    // Keep access in sync while the Academy remains open after a delayed M-Pesa callback.
+    _accessRefreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted && !_refreshingAccess && !paying) loadAccess();
+    });
+  }
+  @override void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) loadAccess();
+  }
+  @override void dispose() {
+    _accessRefreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    phone.dispose();
+    super.dispose();
+  }
 
   Future<void> loadAccess() async {
+    if (_refreshingAccess || !mounted) return;
+    _refreshingAccess = true;
     setState(() { loading = true; error = null; });
     try {
       final user = db.auth.currentUser;
@@ -54,9 +75,13 @@ class _TajirFarmBusinessAcademyPageState extends State<TajirFarmBusinessAcademyP
       completed..clear()..addAll(List<Map<String,dynamic>>.from(done).map((r) => (r['lesson_id'] as num).toInt()));
     } catch (e) { error = e.toString().replaceFirst('Exception: ', ''); }
     if (mounted) setState(() => loading = false);
+    _refreshingAccess = false;
   }
 
   Future<void> unlockLesson(int id) async {
+    // Always check the server first: a previous payment may already have unlocked it.
+    await loadAccess();
+    if (error != null) return;
     if (id <= 2 || unlocked.contains(id)) { await openLesson(id); return; }
     if (paying) return;
     phone.text = db.auth.currentUser?.phone ?? '';
