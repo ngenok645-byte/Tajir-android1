@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'farm_business_academy.dart';
+import 'tractor_daily_log_page.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -2849,6 +2850,9 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
    ]),
    const SizedBox(height:10),
    homeTile(title:'PURCHASE REQUESTS',subtitle:'View and follow up your product requests',imageUrl:TajirPictures.orders,icon:Icons.receipt_long_outlined,section:2),
+   TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Manage farms, activities, harvests, expenses and farm performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))),
+   const SizedBox(height:10),
+   TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))),
    const SizedBox(height:12),
    if(!widget.adminPreview)OutlinedButton.icon(
     onPressed: () => showTajirNationalId(context, Supabase.instance.client.auth.currentUser!.id),
@@ -4450,7 +4454,11 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
     if (mounted) setState(() { loading = true; error = ''; });
     try {
       profile = null; primary = []; secondary = []; requests = [];
-      switch (widget.roleCode) {
+      out.add(TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Farm management, harvest records and field performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))));
+    out.add(const SizedBox(height:10));
+    out.add(TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))));
+    out.add(const SizedBox(height:10));
+    switch (widget.roleCode) {
         case 'tractor_owner':
           profile = await db.from('tractor_owner_profiles')
             .select('id,full_name,company_name,phone,status,operating_mode')
@@ -5566,6 +5574,10 @@ class _WorkerWorkspacePageState extends State<WorkerWorkspacePage> {
           const ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.admin_panel_settings,color:brandGreen),title:Text('TAJIR director controls'),subtitle:Text('Edit this worker’s linked tasks, attendance and reports. Worker-only attendance actions remain protected.')),
           SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>DirectorAccountRecordsPage(profileId:widget.profileIdOverride!,roleCode:'worker',roleName:'Worker'))),icon:const Icon(Icons.edit_note),label:const Text('Edit worker dashboard records'))),
         ]))),
+        TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Open your farm records, activities and harvest tools',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))),
+        const SizedBox(height:10),
+        TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record tractor work and daily performance offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))),
+        const SizedBox(height:14),
         const Text('Work and attendance', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         Text(widget.adminPreview ? 'Records linked to the selected worker account.' : 'Only tasks and attendance linked to your signed-in account are shown.'),
         if (loading) const LinearProgressIndicator(),
@@ -6758,14 +6770,15 @@ class _HomeShellState extends State<HomeShell> {
   List<Widget> get pages {
     if (accountant && !director && !branchManager) {
       return [
-        DashboardPage(onOpenItems: () => selectPage(1), onOpenFinancial: () => selectPage(2), onOpenHarvest: () => selectPage(3)),
+        DashboardPage(onOpenItems: () => selectPage(1), onOpenFinancial: () => selectPage(2), onOpenHarvest: () => selectPage(3), onOpenTractorLog: () => selectPage(pages.length - 1)),
         const StockPage(),
         const FinancialRecordsPage(),
         const TajirHarvestWorkspace(),
+        const TractorDailyLogPage(),
       ];
     }
     return [
-      DashboardPage(onOpenTractor: () => selectPage(5), onOpenCustomers: () => selectPage(4), onOpenItems: () => selectPage(3), onOpenFinancial: () => selectPage(6), onOpenStaff: () => selectPage(7), onOpenPrices: () => selectPage(8), onOpenCustomRequests: () => selectPage(9), onOpenMarketplacePrices: () => selectPage(10), onOpenTractorRates: () => selectPage(11), onOpenOversight: () => selectPage(12), onOpenOrders: () => selectPage(13), onOpenHarvest: () => selectPage(pages.length - 1)),
+      DashboardPage(onOpenTractor: () => selectPage(5), onOpenCustomers: () => selectPage(4), onOpenItems: () => selectPage(3), onOpenFinancial: () => selectPage(6), onOpenStaff: () => selectPage(7), onOpenPrices: () => selectPage(8), onOpenCustomRequests: () => selectPage(9), onOpenMarketplacePrices: () => selectPage(10), onOpenTractorRates: () => selectPage(11), onOpenOversight: () => selectPage(12), onOpenOrders: () => selectPage(13), onOpenHarvest: () => selectPage(pages.length - 2), onOpenTractorLog: () => selectPage(pages.length - 1)),
       const PurchasePage(), const SalePage(), const StockPage(), const CustomersPage(), const TractorServicesPage(),
       if (director || accountant || branchManager) const FinancialRecordsPage(),
       if (director) const StaffAccountsPage(),
@@ -6777,14 +6790,15 @@ class _HomeShellState extends State<HomeShell> {
       if (director) const DirectorOrdersPage(),
       if (director) const ProductTraceabilityPage(),
       const TajirHarvestWorkspace(),
+      const TractorDailyLogPage(),
     ];
   }
   List<String> get labels => accountant && !director && !branchManager
-    ? ['Dashboard','Stock','Financial Records']
-    : ['Dashboard','Purchases','Sales','Stock','Customers','Tractor Services', if (director || accountant || branchManager) 'Financial Records', if (director) 'Staff & Accounts', if (director) 'Catalogue Prices', if (director) 'Custom Requests', if (director) 'Marketplace Prices', if (director) 'Tractor Rates', if (director) 'TAJIR Oversight', if (director) 'Orders', if (director) 'Product Traceability'];
+    ? ['Dashboard','Stock','Financial Records','Harvest Guard','Tractor Daily Log']
+    : ['Dashboard','Purchases','Sales','Stock','Customers','Tractor Services', if (director || accountant || branchManager) 'Financial Records', if (director) 'Staff & Accounts', if (director) 'Catalogue Prices', if (director) 'Custom Requests', if (director) 'Marketplace Prices', if (director) 'Tractor Rates', if (director) 'TAJIR Oversight', if (director) 'Orders', if (director) 'Product Traceability','Harvest Guard','Tractor Daily Log'];
   List<IconData> get icons => accountant && !director && !branchManager
     ? [Icons.dashboard,Icons.inventory_2,Icons.account_balance]
-    : [Icons.dashboard,Icons.add_shopping_cart,Icons.point_of_sale,Icons.inventory_2,Icons.people,Icons.agriculture, if (director || accountant || branchManager) Icons.account_balance, if (director) Icons.manage_accounts, if (director) Icons.price_change_outlined, if (director) Icons.fact_check_outlined, if (director) Icons.storefront_outlined, if (director) Icons.agriculture, if (director) Icons.admin_panel_settings, if (director) Icons.receipt_long, if (director) Icons.qr_code_2];
+    : [Icons.dashboard,Icons.add_shopping_cart,Icons.point_of_sale,Icons.inventory_2,Icons.people,Icons.agriculture, if (director || accountant || branchManager) Icons.account_balance, if (director) Icons.manage_accounts, if (director) Icons.price_change_outlined, if (director) Icons.fact_check_outlined, if (director) Icons.storefront_outlined, if (director) Icons.agriculture, if (director) Icons.admin_panel_settings, if (director) Icons.receipt_long, if (director) Icons.qr_code_2,Icons.shield_outlined,Icons.agriculture];
   @override void initState() {
     super.initState();
     loadAccess();
@@ -7072,7 +7086,8 @@ class DashboardPage extends StatefulWidget {
   final VoidCallback? onOpenOversight;
   final VoidCallback? onOpenOrders;
   final VoidCallback? onOpenHarvest;
-  const DashboardPage({super.key, this.onOpenTractor, this.onOpenCustomers, this.onOpenItems, this.onOpenFinancial, this.onOpenStaff, this.onOpenPrices, this.onOpenCustomRequests, this.onOpenMarketplacePrices, this.onOpenTractorRates, this.onOpenOversight, this.onOpenOrders, this.onOpenHarvest});
+  final VoidCallback? onOpenTractorLog;
+  const DashboardPage({super.key, this.onOpenTractor, this.onOpenCustomers, this.onOpenItems, this.onOpenFinancial, this.onOpenStaff, this.onOpenPrices, this.onOpenCustomRequests, this.onOpenMarketplacePrices, this.onOpenTractorRates, this.onOpenOversight, this.onOpenOrders, this.onOpenHarvest, this.onOpenTractorLog});
   @override State<DashboardPage> createState() => _DashboardPageState();
 }
 class _DashboardPageState extends State<DashboardPage> {
@@ -7124,6 +7139,7 @@ class _DashboardPageState extends State<DashboardPage> {
         _dashboardSummaryCard('Marketplace','Browse products',Icons.storefront,widget.onOpenItems),
         _dashboardSummaryCard('Tractor requests','Book farm services',Icons.agriculture,widget.onOpenTractor),
         _dashboardSummaryCard('Harvest Guard','Farm, harvest, risk & research',Icons.shield_outlined,widget.onOpenHarvest),
+        _dashboardSummaryCard('Tractor daily log','Acres, hours, fuel & earnings',Icons.agriculture,widget.onOpenTractorLog),
         _dashboardSummaryCard('Business tools','Sales & finances',Icons.analytics,widget.onOpenFinancial),
       ],
     ),
@@ -7140,6 +7156,7 @@ class _DashboardPageState extends State<DashboardPage> {
         _dashboardActionTile('Harvest Guard',Icons.shield_outlined,widget.onOpenHarvest),
         _dashboardActionTile('My customers',Icons.people_outline,widget.onOpenCustomers),
         _dashboardActionTile('Reports',Icons.bar_chart,widget.onOpenFinancial),
+        _dashboardActionTile('Daily tractor log',Icons.assignment_outlined,widget.onOpenTractorLog),
       ],
     ),
     const SizedBox(height: 18),
