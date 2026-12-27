@@ -2850,9 +2850,9 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
    ]),
    const SizedBox(height:10),
    homeTile(title:'PURCHASE REQUESTS',subtitle:'View and follow up your product requests',imageUrl:TajirPictures.orders,icon:Icons.receipt_long_outlined,section:2),
-   TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Manage farms, activities, harvests, expenses and farm performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))),
-   const SizedBox(height:10),
-   TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))),
+   if(!widget.adminPreview) TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Manage farms, activities, harvests, expenses and farm performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))),
+   if(!widget.adminPreview) const SizedBox(height:10),
+   if(!widget.adminPreview) TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))),
    const SizedBox(height:12),
    if(!widget.adminPreview)OutlinedButton.icon(
     onPressed: () => showTajirNationalId(context, Supabase.instance.client.auth.currentUser!.id),
@@ -4842,9 +4842,9 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
 
   List<Widget> workspaceContent() {
     final out = <Widget>[];
-    out.add(TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Farm management, harvest records and field performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))));
-    out.add(const SizedBox(height:10));
-    out.add(TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))));
+    if (!widget.adminPreview) out.add(TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Farm management, harvest records and field performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))));
+    if (!widget.adminPreview) out.add(const SizedBox(height:10));
+    if (!widget.adminPreview) out.add(TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))));
     out.add(const SizedBox(height:10));
     if (profile != null) {
       final name = profile!['company_name'] ?? profile!['business_name'] ?? profile!['shop_name'] ?? profile!['full_name'] ?? widget.roleName;
@@ -5574,9 +5574,9 @@ class _WorkerWorkspacePageState extends State<WorkerWorkspacePage> {
           const ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.admin_panel_settings,color:brandGreen),title:Text('TAJIR director controls'),subtitle:Text('Edit this worker’s linked tasks, attendance and reports. Worker-only attendance actions remain protected.')),
           SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>DirectorAccountRecordsPage(profileId:widget.profileIdOverride!,roleCode:'worker',roleName:'Worker'))),icon:const Icon(Icons.edit_note),label:const Text('Edit worker dashboard records'))),
         ]))),
-        TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Open your farm records, activities and harvest tools',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))),
-        const SizedBox(height:10),
-        TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record tractor work and daily performance offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))),
+        if(!widget.adminPreview) TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Open your farm records, activities and harvest tools',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))),
+        if(!widget.adminPreview) const SizedBox(height:10),
+        if(!widget.adminPreview) TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record tractor work and daily performance offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))),
         const SizedBox(height:14),
         const Text('Work and attendance', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         Text(widget.adminPreview ? 'Records linked to the selected worker account.' : 'Only tasks and attendance linked to your signed-in account are shown.'),
