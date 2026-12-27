@@ -2852,7 +2852,6 @@ class _CustomerPortalPageState extends State<CustomerPortalPage>{
    homeTile(title:'PURCHASE REQUESTS',subtitle:'View and follow up your product requests',imageUrl:TajirPictures.orders,icon:Icons.receipt_long_outlined,section:2),
    if(!widget.adminPreview) TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Manage farms, activities, harvests, expenses and farm performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))),
    if(!widget.adminPreview) const SizedBox(height:10),
-   if(!widget.adminPreview) TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))),
    const SizedBox(height:12),
    if(!widget.adminPreview)OutlinedButton.icon(
     onPressed: () => showTajirNationalId(context, Supabase.instance.client.auth.currentUser!.id),
@@ -4956,6 +4955,14 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
           appBar: AppBar(title: const Text('TAJIR Land Measure')),
           body: const TajirLandMeasurePage(),
         ))),
+      ));
+      out.add(const SizedBox(height: 10));
+      out.add(TajirImageTile(
+        title: 'TRACTOR DAILY LOG',
+        subtitle: 'Record daily tractor hours, acres, fuel, income and expenses',
+        imageUrl: TajirPictures.fleet, icon: Icons.receipt_long_outlined, large: true,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+          const TractorDailyLogPage())),
       ));
     } else if (widget.roleCode == 'mechanic') {
       out.add(TajirImageTile(
