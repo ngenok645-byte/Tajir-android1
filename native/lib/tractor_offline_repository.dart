@@ -57,6 +57,9 @@ class TractorOfflineRepository {
   /// for upload again.
   Future<void> cacheSynced(TractorDailyEntry entry) async {
     entry.validate();
+    // Never let an older server copy overwrite a locally edited pending record.
+    final pending = _preferences.getStringList(_pendingKey) ?? <String>[];
+    if (pending.contains(entry.id)) return;
     await _upsertLocal(entry);
   }
 
