@@ -105,7 +105,8 @@ class TractorOfflineRepository {
     return synced;
   }
 
-  /// Remove only after the server has confirmed a successful upsert.
+  /// Clear pending markers only after the server confirms a successful upsert.
+  /// The synced record itself remains cached for offline viewing.
   Future<void> acknowledgeSynced(Iterable<String> recordIds) async {
     final ids = recordIds.toSet();
     if (ids.isEmpty) return;
