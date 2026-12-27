@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'tractor_daily_manager.dart';
@@ -22,11 +24,24 @@ class _TractorDailyLogPageState extends State<TractorDailyLogPage> {
   TractorOfflineRepository? repository;
   List<TractorDailyEntry> entries = [];
   DateTime workDate = DateTime.now();
-  bool loading = true, saving = false;
+  bool loading = true, saving = false, syncing = false;
+  StreamSubscription<List<ConnectivityResult>>? connectivitySubscription;
   String status = 'Loading records…';
 
-  @override void initState() { super.initState(); load(); }
+  @override void initState() {
+    super.initState();
+    load();
+    connectivitySubscription = Connectivity().onConnectivityChanged.listen((states) {
+      if (states.any((state) => state != ConnectivityResult.none)) {
+        final user = Supabase.instance.client.auth.currentUser;
+        if (user != null) {
+          _refreshAndSync(user.id).then((_) { if (mounted) setState(() {}); });
+        }
+      }
+    });
+  }
   @override void dispose() {
+    connectivitySubscription?.cancel();
     for (final c in [tractor,driver,client,location,service,acres,hours,fuel,rate,fuelCost,otherIncome,otherExpenses,notes]) { c.dispose(); }
     super.dispose();
   }
@@ -47,7 +62,9 @@ class _TractorDailyLogPageState extends State<TractorDailyLogPage> {
 
   Future<void> _refreshAndSync(String userId) async {
     final repo = repository;
-    if (repo == null) return;
+    if (repo == null || syncing) return;
+    syncing = true;
+    try {
     String? remoteIssue;
     try {
       final rows = await Supabase.instance.client
@@ -120,6 +137,9 @@ class _TractorDailyLogPageState extends State<TractorDailyLogPage> {
     } else {
       status = 'Server sync complete • ' + entries.length.toString() +
           ' records cached for offline viewing';
+    }
+    } finally {
+      syncing = false;
     }
   }
 
