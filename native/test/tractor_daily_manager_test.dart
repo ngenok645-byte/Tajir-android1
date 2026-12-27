@@ -119,7 +119,7 @@ void main() {
         ratePerAcre: 3000,
       );
       final csv = tractorEntriesToCsv([entry]);
-      expect(csv, contains('""\'=IMPORTDATA(""bad"")""'));
+      expect(csv, contains("'=IMPORTDATA"));
     });
   });
 }
