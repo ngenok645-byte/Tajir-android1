@@ -38,10 +38,89 @@ class _TractorDailyLogPageState extends State<TractorDailyLogPage> {
       if (user == null) throw StateError('Please sign in to use your tractor log.');
       final prefs = await SharedPreferences.getInstance();
       repository = TractorOfflineRepository(preferences: prefs, accountId: user.id);
-      entries = repository!.loadAll()..sort((a,b) => b.workDate.compareTo(a.workDate));
-      status = 'Saved on this phone • ' + entries.length.toString() + ' records';
-    } catch (e) { status = e.toString().replaceFirst('Bad state: ', ''); }
+      await _refreshAndSync(user.id);
+    } catch (e) {
+      status = e.toString().replaceFirst('Bad state: ', '');
+    }
     if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _refreshAndSync(String userId) async {
+    final repo = repository;
+    if (repo == null) return;
+    String? remoteIssue;
+    try {
+      final rows = await Supabase.instance.client
+          .from('tractor_daily_work_logs')
+          .select('record_id,work_date,tractor_id,driver_name,client_name,location,service_type,acres_completed,started_at,finished_at,fuel_litres,rate_per_acre,other_income,fuel_cost,other_expenses,notes')
+          .eq('user_id', userId)
+          .order('work_date', ascending: false);
+      for (final row in List<Map<String, dynamic>>.from(rows)) {
+        final entry = TractorDailyEntry.fromMap({
+          'id': row['record_id'],
+          'work_date': row['work_date'],
+          'tractor_id': row['tractor_id'],
+          'driver_name': row['driver_name'],
+          'client_name': row['client_name'],
+          'location': row['location'],
+          'service_type': row['service_type'],
+          'acres_completed': row['acres_completed'],
+          'started_at': row['started_at'],
+          'finished_at': row['finished_at'],
+          'fuel_litres': row['fuel_litres'],
+          'rate_per_acre': row['rate_per_acre'],
+          'other_income': row['other_income'],
+          'fuel_cost': row['fuel_cost'],
+          'other_expenses': row['other_expenses'],
+          'notes': row['notes'],
+        });
+        await repo.cacheSynced(entry);
+      }
+    } catch (e) {
+      remoteIssue = e.toString();
+    }
+
+    final acknowledged = <String>[];
+    await repo.syncPending((entry) async {
+      try {
+        await Supabase.instance.client.from('tractor_daily_work_logs').upsert({
+          'user_id': userId,
+          'record_id': entry.id,
+          'work_date': entry.workDate.toIso8601String().split('T').first,
+          'tractor_id': entry.tractorId,
+          'driver_name': entry.driverName,
+          'client_name': entry.clientName,
+          'location': entry.location,
+          'service_type': entry.serviceType,
+          'acres_completed': entry.acresCompleted,
+          'started_at': entry.startedAt.toUtc().toIso8601String(),
+          'finished_at': entry.finishedAt.toUtc().toIso8601String(),
+          'fuel_litres': entry.fuelLitres,
+          'rate_per_acre': entry.ratePerAcre,
+          'other_income': entry.otherIncome,
+          'fuel_cost': entry.fuelCost,
+          'other_expenses': entry.otherExpenses,
+          'notes': entry.notes,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        }, onConflict: 'user_id,record_id');
+        acknowledged.add(entry.id);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    });
+    await repo.acknowledgeSynced(acknowledged);
+    entries = repo.loadAll()..sort((a, b) => b.workDate.compareTo(a.workDate));
+    final pending = repo.loadPending().length;
+    if (remoteIssue != null) {
+      status = 'Offline or server unavailable • ' + entries.length.toString() +
+          ' records kept on this phone • ' + pending.toString() + ' waiting to sync';
+    } else if (pending > 0) {
+      status = pending.toString() + ' records waiting to sync • saved locally';
+    } else {
+      status = 'Server sync complete • ' + entries.length.toString() +
+          ' records cached for offline viewing';
+    }
   }
 
   Future<void> chooseDate() async {
@@ -69,8 +148,8 @@ class _TractorDailyLogPageState extends State<TractorDailyLogPage> {
         otherIncome: n(otherIncome), otherExpenses: n(otherExpenses), notes: notes.text.trim(),
       );
       await repository!.save(entry);
-      entries = repository!.loadAll()..sort((a,b) => b.workDate.compareTo(a.workDate));
-      status = 'Saved on this phone • ' + entries.length.toString() + ' records';
+      final userId = Supabase.instance.client.auth.currentUser!.id;
+      await _refreshAndSync(userId);
       acres.clear(); hours.clear(); fuel.clear(); rate.clear(); fuelCost.clear();
       otherIncome.text='0'; otherExpenses.text='0'; notes.clear();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tractor work saved on this phone.')));
