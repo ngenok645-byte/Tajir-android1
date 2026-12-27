@@ -14,7 +14,8 @@ class TractorOfflineRepository {
     required SharedPreferences preferences,
     required String accountId,
   })  : _preferences = preferences,
-        _storageKey = 'tajir_tractor_work_v1_${_safeAccountKey(accountId)}' {
+        _storageKey = 'tajir_tractor_work_v1_${_safeAccountKey(accountId)}',
+        _pendingKey = 'tajir_tractor_pending_v1_${_safeAccountKey(accountId)}' {
     if (accountId.trim().isEmpty) {
       throw ArgumentError('A signed-in account is required.');
     }
@@ -22,6 +23,7 @@ class TractorOfflineRepository {
 
   final SharedPreferences _preferences;
   final String _storageKey;
+  final String _pendingKey;
 
   static String _safeAccountKey(String accountId) =>
       base64Url.encode(utf8.encode(accountId.trim())).replaceAll('=', '');
@@ -43,6 +45,22 @@ class TractorOfflineRepository {
 
   Future<void> save(TractorDailyEntry entry) async {
     entry.validate();
+    await _upsertLocal(entry);
+    final pending = _preferences.getStringList(_pendingKey) ?? <String>[];
+    if (!pending.contains(entry.id)) {
+      pending.add(entry.id);
+      await _preferences.setStringList(_pendingKey, pending);
+    }
+  }
+
+  /// Cache a server-confirmed record for offline viewing without queueing it
+  /// for upload again.
+  Future<void> cacheSynced(TractorDailyEntry entry) async {
+    entry.validate();
+    await _upsertLocal(entry);
+  }
+
+  Future<void> _upsertLocal(TractorDailyEntry entry) async {
     final records = loadAll().toList();
     final index = records.indexWhere((item) => item.id == entry.id);
     if (index == -1) {
@@ -51,6 +69,11 @@ class TractorOfflineRepository {
       records[index] = entry;
     }
     await _write(records);
+  }
+
+  List<TractorDailyEntry> loadPending() {
+    final ids = (_preferences.getStringList(_pendingKey) ?? <String>[]).toSet();
+    return loadAll().where((entry) => ids.contains(entry.id)).toList(growable: false);
   }
 
   Future<void> _write(List<TractorDailyEntry> records) async {
@@ -67,7 +90,7 @@ class TractorOfflineRepository {
   Future<int> syncPending(
     Future<bool> Function(TractorDailyEntry entry) upload,
   ) async {
-    final records = loadAll();
+    final records = loadPending();
     var synced = 0;
     for (final entry in records) {
       try {
@@ -83,9 +106,9 @@ class TractorOfflineRepository {
   Future<void> acknowledgeSynced(Iterable<String> recordIds) async {
     final ids = recordIds.toSet();
     if (ids.isEmpty) return;
-    final remaining = loadAll()
-        .where((entry) => !ids.contains(entry.id))
+    final pending = (_preferences.getStringList(_pendingKey) ?? <String>[])
+        .where((id) => !ids.contains(id))
         .toList(growable: false);
-    await _write(remaining);
+    await _preferences.setStringList(_pendingKey, pending);
   }
 }
