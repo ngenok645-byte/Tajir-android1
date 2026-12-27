@@ -80,8 +80,37 @@ class _TajirFarmBusinessAcademyPageState extends State<TajirFarmBusinessAcademyP
         throw FormatException(data is Map ? (data['error']?.toString() ?? 'M-Pesa payment could not be started.') : 'M-Pesa payment could not be started.');
       }
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('M-Pesa request sent. Complete the prompt. The lesson opens after payment is verified.')));
-      await Future.delayed(const Duration(seconds: 2));
+      // Safaricom callbacks can arrive after the STK prompt is completed.
+      // Keep checking this signed-in user's unlock for up to 60 seconds so
+      // the lesson opens automatically for every paying client.
+      final userId = db.auth.currentUser?.id;
+      var accessGranted = false;
+      if (userId != null) {
+        for (var attempt = 0; attempt < 20; attempt++) {
+          await Future.delayed(const Duration(seconds: 3));
+          final rows = await db
+              .from('tajir_academy_unlocks')
+              .select('lesson_id')
+              .eq('user_id', userId)
+              .eq('lesson_id', id)
+              .limit(1);
+          if (rows.isNotEmpty) {
+            accessGranted = true;
+            break;
+          }
+        }
+      }
       await loadAccess();
+      if (mounted && accessGranted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Payment confirmed. Your lesson is now unlocked.')),
+        );
+        await openLesson(id);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Payment is still being confirmed. Tap refresh shortly; do not pay again.')),
+        );
+      }
     } catch (e) { if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', '')); }
     finally { if (mounted) setState(() => paying = false); }
   }
