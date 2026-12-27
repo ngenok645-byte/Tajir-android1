@@ -31,6 +31,37 @@ void main() {
     expect(repo.loadAll().map((e) => e.id), ['job-1']);
   });
 
+  test('caches server records without adding them to the pending queue', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final repo = TractorOfflineRepository(preferences: prefs, accountId: 'buyer-1');
+    await repo.cacheSynced(entry('server-job'));
+    expect(repo.loadAll().map((e) => e.id), ['server-job']);
+    expect(repo.loadPending(), isEmpty);
+  });
+
+  test('server refresh cannot overwrite a pending local record', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final repo = TractorOfflineRepository(preferences: prefs, accountId: 'buyer-1');
+    await repo.save(entry('job-1'));
+    final serverCopy = TractorDailyEntry(
+      id: 'job-1',
+      workDate: DateTime(2026, 12, 27),
+      tractorId: 'tractor-1',
+      driverName: 'Server driver',
+      clientName: 'Farmer',
+      location: 'Narok',
+      serviceType: 'Ploughing',
+      acresCompleted: 9,
+      startedAt: DateTime(2026, 12, 27, 8),
+      finishedAt: DateTime(2026, 12, 27, 10),
+      fuelLitres: 8,
+      ratePerAcre: 3000,
+    );
+    await repo.cacheSynced(serverCopy);
+    expect(repo.loadAll().single.acresCompleted, 2);
+    expect(repo.loadPending(), hasLength(1));
+  });
+
   test('keeps account records isolated on the same device', () async {
     final prefs = await SharedPreferences.getInstance();
     final first = TractorOfflineRepository(preferences: prefs, accountId: 'buyer-1');
