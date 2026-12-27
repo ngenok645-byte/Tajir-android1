@@ -4454,10 +4454,6 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
     if (mounted) setState(() { loading = true; error = ''; });
     try {
       profile = null; primary = []; secondary = []; requests = [];
-      out.add(TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Farm management, harvest records and field performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))));
-    out.add(const SizedBox(height:10));
-    out.add(TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))));
-    out.add(const SizedBox(height:10));
     switch (widget.roleCode) {
         case 'tractor_owner':
           profile = await db.from('tractor_owner_profiles')
@@ -4846,6 +4842,10 @@ class _RoleWorkspacePageState extends State<RoleWorkspacePage> {
 
   List<Widget> workspaceContent() {
     final out = <Widget>[];
+    out.add(TajirImageTile(title:'TAJIR HARVEST GUARD',subtitle:'Farm management, harvest records and field performance',imageUrl:TajirPictures.branch,icon:Icons.shield_outlined,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TajirHarvestWorkspace()))));
+    out.add(const SizedBox(height:10));
+    out.add(TajirImageTile(title:'TRACTOR DAILY LOG',subtitle:'Record acres, hours, fuel, income and expenses offline',imageUrl:TajirPictures.tractor,icon:Icons.agriculture,large:true,onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const TractorDailyLogPage()))));
+    out.add(const SizedBox(height:10));
     if (profile != null) {
       final name = profile!['company_name'] ?? profile!['business_name'] ?? profile!['shop_name'] ?? profile!['full_name'] ?? widget.roleName;
       out.add(Card(child: ListTile(
@@ -6797,7 +6797,7 @@ class _HomeShellState extends State<HomeShell> {
     ? ['Dashboard','Stock','Financial Records','Harvest Guard','Tractor Daily Log']
     : ['Dashboard','Purchases','Sales','Stock','Customers','Tractor Services', if (director || accountant || branchManager) 'Financial Records', if (director) 'Staff & Accounts', if (director) 'Catalogue Prices', if (director) 'Custom Requests', if (director) 'Marketplace Prices', if (director) 'Tractor Rates', if (director) 'TAJIR Oversight', if (director) 'Orders', if (director) 'Product Traceability','Harvest Guard','Tractor Daily Log'];
   List<IconData> get icons => accountant && !director && !branchManager
-    ? [Icons.dashboard,Icons.inventory_2,Icons.account_balance]
+    ? [Icons.dashboard,Icons.inventory_2,Icons.account_balance,Icons.shield_outlined,Icons.agriculture]
     : [Icons.dashboard,Icons.add_shopping_cart,Icons.point_of_sale,Icons.inventory_2,Icons.people,Icons.agriculture, if (director || accountant || branchManager) Icons.account_balance, if (director) Icons.manage_accounts, if (director) Icons.price_change_outlined, if (director) Icons.fact_check_outlined, if (director) Icons.storefront_outlined, if (director) Icons.agriculture, if (director) Icons.admin_panel_settings, if (director) Icons.receipt_long, if (director) Icons.qr_code_2,Icons.shield_outlined,Icons.agriculture];
   @override void initState() {
     super.initState();
