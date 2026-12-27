@@ -46,14 +46,16 @@ void main() {
     final count = await repo.syncPending((_) async => false);
     expect(count, 0);
     expect(repo.loadAll(), hasLength(1));
+    expect(repo.loadPending(), hasLength(1));
   });
 
-  test('only acknowledged IDs are removed after confirmed sync', () async {
+  test('acknowledged records remain cached but leave the pending queue', () async {
     final prefs = await SharedPreferences.getInstance();
     final repo = TractorOfflineRepository(preferences: prefs, accountId: 'driver-1');
     await repo.save(entry('job-1'));
     await repo.save(entry('job-2'));
     await repo.acknowledgeSynced(['job-1']);
-    expect(repo.loadAll().map((e) => e.id), ['job-2']);
+    expect(repo.loadAll().map((e) => e.id), ['job-1', 'job-2']);
+    expect(repo.loadPending().map((e) => e.id), ['job-2']);
   });
 }
