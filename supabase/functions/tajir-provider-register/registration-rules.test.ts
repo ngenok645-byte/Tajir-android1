@@ -1,4 +1,4 @@
-import { requiresBusinessDetails, requiresLocation } from "../_shared/registration-rules.ts";
+import { requiresBusinessDetails, requiresLocation } from "./registration-rules.ts";
 
 Deno.test("tractor owner registration does not require a business name or location", () => {
   if (requiresBusinessDetails("tractor_owner")) throw new Error("tractor_owner must not require a business name");
