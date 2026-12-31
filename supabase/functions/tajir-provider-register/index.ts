@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requiresBusinessDetails, requiresLocation } from "../_shared/registration-rules.ts";
 
 const allowedRoles = new Set(["worker", "tractor_owner", "driver", "mechanic", "auto_spares_owner"]);
 const corsHeaders = {
@@ -51,10 +52,10 @@ Deno.serve(async (req: Request) => {
     if (fullName.toLocaleLowerCase() !== nationalIdFullName.toLocaleLowerCase()) return json({ error: "Your TAJIR full name must match the full name printed on your National ID." }, 400);
     if (!phone) return json({ error: "Enter a valid Kenyan phone number." }, 400);
     if (!/^\d{4}$/.test(pin)) return json({ error: "PIN must contain exactly four digits." }, 400);
-    if (["mechanic", "auto_spares_owner"].includes(roleCode) && (businessName.length < 2 || businessName.length > 120)) {
+    if (requiresBusinessDetails(roleCode) && (businessName.length < 2 || businessName.length > 120)) {
       return json({ error: "Enter a valid business or shop name." }, 400);
     }
-    if (["mechanic", "auto_spares_owner"].includes(roleCode) && (location.length < 2 || location.length > 160)) {
+    if (requiresLocation(roleCode) && (location.length < 2 || location.length > 160)) {
       return json({ error: "Enter your business location." }, 400);
     }
 
