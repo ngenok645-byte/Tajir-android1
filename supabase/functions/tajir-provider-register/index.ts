@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { requiresBusinessDetails, requiresLocation } from "../_shared/registration-rules.ts";
+import { requiresBusinessDetails, requiresLocation } from "./registration-rules.ts";
 
 const allowedRoles = new Set(["worker", "tractor_owner", "driver", "mechanic", "auto_spares_owner"]);
 const corsHeaders = {
